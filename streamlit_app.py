@@ -19,10 +19,10 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# Create the mic component dynamically in Python
-# (No need to upload an HTML folder to GitHub)
+# Versioned component dir to bypass old cache
 # ==========================================================
-COMPONENT_DIR = os.path.join(tempfile.gettempdir(), "mic_component")
+COMPONENT_NAME = "mic_clean_v3"
+COMPONENT_DIR = os.path.join(tempfile.gettempdir(), COMPONENT_NAME)
 os.makedirs(COMPONENT_DIR, exist_ok=True)
 INDEX_HTML_PATH = os.path.join(COMPONENT_DIR, "index.html")
 
@@ -41,14 +41,14 @@ HTML_CODE = r"""
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 380px;
+    height: 300px;
     border-radius: 16px;
     user-select: none;
   }
   #statusText {
     font-size: 32px;
     color: #9aa0a6;
-    margin-bottom: 32px;
+    margin-bottom: 30px;
     letter-spacing: 0.5px;
   }
   .bars {
@@ -56,7 +56,7 @@ HTML_CODE = r"""
     gap: 14px;
     align-items: center;
     height: 80px;
-    margin-bottom: 28px;
+    margin-bottom: 26px;
   }
   .bar {
     width: 22px;
@@ -64,16 +64,6 @@ HTML_CODE = r"""
     background: linear-gradient(180deg, #7ab0ff, #3b6ef6);
     border-radius: 12px;
     transition: height 0.08s ease;
-  }
-  .pill {
-    background: #1e2025;
-    color: #a8c7fa;
-    border: 1px solid #2c2f36;
-    padding: 10px 22px;
-    border-radius: 999px;
-    font-size: 15px;
-    margin-bottom: 20px;
-    cursor: pointer;
   }
   .mic-btn {
     width: 74px;
@@ -109,7 +99,6 @@ HTML_CODE = r"""
     <div class="bar" id="b2"></div>
     <div class="bar" id="b3"></div>
   </div>
-  <div class="pill" id="autoPill">✓ Auto listen on</div>
   <button class="mic-btn" id="micBtn" title="Click to speak">🎙️</button>
   <div class="hint">Stops automatically when you finish speaking</div>
 
@@ -129,7 +118,6 @@ HTML_CODE = r"""
 
   const statusText = document.getElementById("statusText");
   const micBtn = document.getElementById("micBtn");
-  const autoPill = document.getElementById("autoPill");
   const bars = [
     document.getElementById("b0"),
     document.getElementById("b1"),
@@ -145,12 +133,7 @@ HTML_CODE = r"""
   }
 
   sendMessage("streamlit:componentReady", { apiVersion: 1 });
-  sendMessage("streamlit:setFrameHeight", { height: 380 });
-
-  autoPill.addEventListener("click", () => {
-    autoListen = !autoListen;
-    autoPill.innerText = autoListen ? "✓ Auto listen on" : "Auto listen off";
-  });
+  sendMessage("streamlit:setFrameHeight", { height: 300 });
 
   micBtn.addEventListener("click", () => {
     if (isRecording) {
@@ -279,14 +262,14 @@ HTML_CODE = r"""
       const audio = new Audio("data:audio/mp3;base64," + audioB64);
       audio.play().then(() => {
         audio.onended = () => {
-          statusText.innerText = autoListen ? "Listening..." : "Tap Mic to Speak";
+          statusText.innerText = "Listening...";
           if (autoListen) startRecording();
         };
       }).catch(() => {
         if ("speechSynthesis" in window && args.answer_text) {
           const u = new SpeechSynthesisUtterance(args.answer_text);
           u.onend = () => {
-            statusText.innerText = autoListen ? "Listening..." : "Tap Mic to Speak";
+            statusText.innerText = "Listening...";
             if (autoListen) startRecording();
           };
           window.speechSynthesis.speak(u);
@@ -305,7 +288,7 @@ with open(INDEX_HTML_PATH, "w", encoding="utf-8") as f:
     f.write(HTML_CODE)
 
 mic_component = components.declare_component(
-    "mic_component",
+    COMPONENT_NAME,
     path=COMPONENT_DIR
 )
 
@@ -376,7 +359,7 @@ def run_sql(sql):
     conn.close()
     return df
 
-# ---------- 4. Text -> Speech Base64 (hidden playback) ----------
+# ---------- 4. Text -> Speech Base64 ----------
 def text_to_speech_b64(text):
     tts = gTTS(text=text, lang="en")
     buf = io.BytesIO()
@@ -414,7 +397,7 @@ result = mic_component(
     answer_audio_b64=st.session_state.answer_audio_b64,
     answer_id=st.session_state.answer_id,
     answer_text=st.session_state.answer_text,
-    key="mic_ui",
+    key="mic_clean_v3",
     default=None
 )
 
