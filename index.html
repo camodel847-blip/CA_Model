@@ -36,16 +36,6 @@
     border-radius: 12px;
     transition: height 0.08s ease;
   }
-  .pill {
-    background: #1e2025;
-    color: #a8c7fa;
-    border: 1px solid #2c2f36;
-    padding: 10px 22px;
-    border-radius: 999px;
-    font-size: 15px;
-    margin-bottom: 24px;
-    cursor: pointer;
-  }
   .mic-btn {
     width: 76px;
     height: 76px;
@@ -80,7 +70,6 @@
     <div class="bar" id="b2"></div>
     <div class="bar" id="b3"></div>
   </div>
-  <div class="pill" id="autoPill">✓ Auto listen on</div>
   <button class="mic-btn" id="micBtn" title="Click to speak">🎙️</button>
   <div class="hint">Stops automatically when you finish speaking</div>
 
@@ -100,7 +89,6 @@
 
   const statusText = document.getElementById("statusText");
   const micBtn = document.getElementById("micBtn");
-  const autoPill = document.getElementById("autoPill");
   const bars = [
     document.getElementById("b0"),
     document.getElementById("b1"),
@@ -118,11 +106,6 @@
 
   sendMessage("streamlit:componentReady", { apiVersion: 1 });
   sendMessage("streamlit:setFrameHeight", { height: 400 });
-
-  autoPill.addEventListener("click", () => {
-    autoListen = !autoListen;
-    autoPill.innerText = autoListen ? "✓ Auto listen on" : "Auto listen off";
-  });
 
   micBtn.addEventListener("click", () => {
     if (isRecording) {
