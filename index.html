@@ -1,3 +1,4 @@
+HTML_CODE = r"""
 <!DOCTYPE html>
 <html>
 <head>
@@ -12,14 +13,14 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 400px;
+    height: 320px;
     border-radius: 16px;
     user-select: none;
   }
   #statusText {
-    font-size: 34px;
+    font-size: 32px;
     color: #9aa0a6;
-    margin-bottom: 36px;
+    margin-bottom: 32px;
     letter-spacing: 0.5px;
   }
   .bars {
@@ -27,7 +28,7 @@
     gap: 14px;
     align-items: center;
     height: 80px;
-    margin-bottom: 34px;
+    margin-bottom: 28px;
   }
   .bar {
     width: 22px;
@@ -37,13 +38,13 @@
     transition: height 0.08s ease;
   }
   .mic-btn {
-    width: 76px;
-    height: 76px;
+    width: 74px;
+    height: 74px;
     border-radius: 50%;
     border: none;
     background: #3b6ef6;
     color: white;
-    font-size: 30px;
+    font-size: 28px;
     cursor: pointer;
     box-shadow: 0 0 24px rgba(59, 110, 246, 0.55);
     transition: transform 0.15s ease, background 0.2s;
@@ -96,7 +97,6 @@
     document.getElementById("b3")
   ];
 
-  // Streamlit component messaging
   function sendMessage(type, data = {}) {
     window.parent.postMessage(
       Object.assign({ isStreamlitMessage: true, type: type }, data),
@@ -105,7 +105,7 @@
   }
 
   sendMessage("streamlit:componentReady", { apiVersion: 1 });
-  sendMessage("streamlit:setFrameHeight", { height: 400 });
+  sendMessage("streamlit:setFrameHeight", { height: 320 });
 
   micBtn.addEventListener("click", () => {
     if (isRecording) {
@@ -176,7 +176,6 @@
     }
     const rms = Math.sqrt(sum / dataArray.length);
 
-    // Animate 4 blue bars
     const base = 18;
     const maxAdd = 52;
     bars.forEach((bar, idx) => {
@@ -185,7 +184,6 @@
       bar.style.height = (base + level * maxAdd) + "px";
     });
 
-    // Voice activity detection (auto stop after 1.5s silence)
     const now = Date.now();
     if (rms > 0.035) {
       hasSpoken = true;
@@ -223,7 +221,6 @@
     analyser = null;
   }
 
-  // Listen for render updates from Streamlit (to auto-play voice answer)
   window.addEventListener("message", (event) => {
     if (!event.data || event.data.type !== "streamlit:render") return;
     const args = event.data.args || {};
@@ -237,15 +234,14 @@
       const audio = new Audio("data:audio/mp3;base64," + audioB64);
       audio.play().then(() => {
         audio.onended = () => {
-          statusText.innerText = autoListen ? "Listening..." : "Tap Mic to Speak";
+          statusText.innerText = "Listening...";
           if (autoListen) startRecording();
         };
       }).catch(() => {
-        // Fallback to browser speech synthesis if autoplay blocked
         if ("speechSynthesis" in window && args.answer_text) {
           const u = new SpeechSynthesisUtterance(args.answer_text);
           u.onend = () => {
-            statusText.innerText = autoListen ? "Listening..." : "Tap Mic to Speak";
+            statusText.innerText = "Listening...";
             if (autoListen) startRecording();
           };
           window.speechSynthesis.speak(u);
@@ -258,3 +254,4 @@
 </script>
 </body>
 </html>
+"""
