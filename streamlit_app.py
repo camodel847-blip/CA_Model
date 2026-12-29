@@ -1,181 +1,117 @@
-{
- "cells": [
-  {
-   "cell_type": "code",
-   "execution_count": 1,
-   "id": "5f1fe2f4-dd09-4a07-bd6c-ce9f58e9f292",
-   "metadata": {},
-   "outputs": [
-    {
-     "ename": "ModuleNotFoundError",
-     "evalue": "No module named 'streamlit'",
-     "output_type": "error",
-     "traceback": [
-      "\u001b[1;31m---------------------------------------------------------------------------\u001b[0m",
-      "\u001b[1;31mModuleNotFoundError\u001b[0m                       Traceback (most recent call last)",
-      "Cell \u001b[1;32mIn[1], line 1\u001b[0m\n\u001b[1;32m----> 1\u001b[0m \u001b[38;5;28;01mimport\u001b[39;00m\u001b[38;5;250m \u001b[39m\u001b[38;5;21;01mstreamlit\u001b[39;00m\u001b[38;5;250m \u001b[39m\u001b[38;5;28;01mas\u001b[39;00m\u001b[38;5;250m \u001b[39m\u001b[38;5;21;01mst\u001b[39;00m\n\u001b[0;32m      2\u001b[0m \u001b[38;5;28;01mimport\u001b[39;00m\u001b[38;5;250m \u001b[39m\u001b[38;5;21;01mos\u001b[39;00m\n\u001b[0;32m      3\u001b[0m \u001b[38;5;28;01mimport\u001b[39;00m\u001b[38;5;250m \u001b[39m\u001b[38;5;21;01mjson\u001b[39;00m\n",
-      "\u001b[1;31mModuleNotFoundError\u001b[0m: No module named 'streamlit'"
-     ]
-    }
-   ],
-   "source": [
-    "import streamlit as st\n",
-    "import os\n",
-    "import json\n",
-    "import sqlite3\n",
-    "import urllib.request\n",
-    "import urllib.parse\n",
-    "import pandas as pd\n",
-    "import urllib3\n",
-    "from urllib3.filepost import encode_multipart_formdata\n",
-    "from gtts import gTTS\n",
-    "import io\n",
-    "\n",
-    "# ---------- Load API keys from Streamlit Secrets ----------\n",
-    "GROQ_API_KEY = st.secrets[\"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\"]\n",
-    "GEMINI_API_KEY = st.secrets[\"AIzaSQLKey\"]\n",
-    "DB_PATH = \"ca_model.db\"\n",
-    "\n",
-    "# ---------- 1. Speech → Text (Groq API) ----------\n",
-    "def speech_to_text(audio_bytes):\n",
-    "    \"\"\"Send recorded audio bytes to Groq Whisper API.\"\"\"\n",
-    "    body, content_type = encode_multipart_formdata({\n",
-    "        \"file\": (\"audio.wav\", audio_bytes, \"audio/wav\"),\n",
-    "        \"model\": \"whisper-large-v3-turbo\",\n",
-    "        \"response_format\": \"text\"\n",
-    "    })\n",
-    "    http = urllib3.PoolManager()\n",
-    "    response = http.request(\n",
-    "        \"POST\",\n",
-    "        \"https://api.groq.com/openai/v1/audio/transcriptions\",\n",
-    "        body=body,\n",
-    "        headers={\n",
-    "            \"Authorization\": f\"Bearer {GROQ_API_KEY}\",\n",
-    "            \"Content-Type\": content_type\n",
-    "        }\n",
-    "    )\n",
-    "    if response.status != 200:\n",
-    "        raise Exception(f\"Groq API error {response.status}: {response.data.decode()}\")\n",
-    "    return response.data.decode(\"utf-8\").strip()\n",
-    "\n",
-    "# ---------- 2. Text → SQL (Gemini API) ----------\n",
-    "def text_to_sql(user_question):\n",
-    "    \"\"\"Send natural language question to Gemini REST API.\"\"\"\n",
-    "    url = f\"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}\"\n",
-    "    prompt = f\"\"\"\n",
-    "You are a SQLite expert. Convert the user question into ONE SQLite SELECT query.\n",
-    "\n",
-    "Table: transactions\n",
-    "Columns: InvoiceID, StockCode, Description, Quantity, InvoiceDate, Price,\n",
-    "         Cost, Sales, Profit, Loss, \"Customer ID\", Country, InvoiceTotal, Year, Month\n",
-    "\n",
-    "Rules:\n",
-    "- Output ONLY the SQL query, no markdown, no explanation.\n",
-    "- Quote columns with spaces using double quotes, e.g. \"Customer ID\".\n",
-    "- Use only SELECT statements.\n",
-    "\n",
-    "Question: {user_question}\n",
-    "SQL:\n",
-    "\"\"\"\n",
-    "    payload = json.dumps({\"contents\": [{\"parts\": [{\"text\": prompt}]}]}).encode(\"utf-8\")\n",
-    "    req = urllib.request.Request(\n",
-    "        url, data=payload,\n",
-    "        headers={\"Content-Type\": \"application/json\"},\n",
-    "        method=\"POST\"\n",
-    "    )\n",
-    "    with urllib.request.urlopen(req) as resp:\n",
-    "        data = json.loads(resp.read().decode(\"utf-8\"))\n",
-    "    sql = data[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"]\n",
-    "    return sql.replace(\"```sql\", \"\").replace(\"```\", \"\").strip()\n",
-    "\n",
-    "# ---------- 3. Run SQL on SQLite ----------\n",
-    "def run_sql(sql):\n",
-    "    if not sql.strip().lower().startswith(\"select\"):\n",
-    "        raise ValueError(\"Only SELECT queries are allowed.\")\n",
-    "    conn = sqlite3.connect(DB_PATH)\n",
-    "    df = pd.read_sql_query(sql, conn)\n",
-    "    conn.close()\n",
-    "    return df\n",
-    "\n",
-    "# ---------- 4. Text → Speech (Google TTS via gTTS) ----------\n",
-    "def text_to_speech(text):\n",
-    "    \"\"\"Return an audio byte buffer for Streamlit's st.audio.\"\"\"\n",
-    "    tts = gTTS(text=text, lang=\"en\")\n",
-    "    audio_buffer = io.BytesIO()\n",
-    "    tts.write_to_fp(audio_buffer)\n",
-    "    audio_buffer.seek(0)\n",
-    "    return audio_buffer\n",
-    "\n",
-    "# ==========================================\n",
-    "# STREAMLIT UI\n",
-    "# ==========================================\n",
-    "st.set_page_config(page_title=\"CA Voice Assistant\", layout=\"centered\")\n",
-    "st.title(\"🎙️ CA Voice Assistant\")\n",
-    "st.markdown(\"Record your question below. The model will answer with voice.\")\n",
-    "\n",
-    "# Microphone widget\n",
-    "audio_value = st.audio_input(\"Record your question\", key=\"mic_input\")\n",
-    "\n",
-    "if audio_value is not None:\n",
-    "    st.write(\"Processing your voice...\")\n",
-    "    # Read the uploaded WAV bytes\n",
-    "    audio_bytes = audio_value.read()\n",
-    "\n",
-    "    try:\n",
-    "        # Step 1: Voice → Text\n",
-    "        question = speech_to_text(audio_bytes)\n",
-    "        st.success(f\"**You asked:** {question}\")\n",
-    "\n",
-    "        # Step 2: Text → SQL\n",
-    "        sql = text_to_sql(question)\n",
-    "        st.code(sql, language=\"sql\")\n",
-    "\n",
-    "        # Step 3: Execute SQL\n",
-    "        df = run_sql(sql)\n",
-    "        st.dataframe(df)\n",
-    "\n",
-    "        # Step 4: Build answer text\n",
-    "        if df.empty:\n",
-    "            answer_text = \"No records found for your question.\"\n",
-    "        else:\n",
-    "            answer_text = \"The result is: \" + df.head(3).to_string(index=False)\n",
-    "\n",
-    "        # Step 5: Text → Speech\n",
-    "        audio_buffer = text_to_speech(answer_text)\n",
-    "        st.audio(audio_buffer, format=\"audio/mp3\")\n",
-    "\n",
-    "    except Exception as e:\n",
-    "        st.error(f\"An error occurred: {e}\")"
-   ]
-  },
-  {
-   "cell_type": "code",
-   "execution_count": null,
-   "id": "c7b41195-a0a7-4667-a405-d300bf28d3f0",
-   "metadata": {},
-   "outputs": [],
-   "source": []
-  }
- ],
- "metadata": {
-  "kernelspec": {
-   "display_name": "Python 3 (ipykernel)",
-   "language": "python",
-   "name": "python3"
-  },
-  "language_info": {
-   "codemirror_mode": {
-    "name": "ipython",
-    "version": 3
-   },
-   "file_extension": ".py",
-   "mimetype": "text/x-python",
-   "name": "python",
-   "nbconvert_exporter": "python",
-   "pygments_lexer": "ipython3",
-   "version": "3.10.11"
-  }
- },
- "nbformat": 4,
- "nbformat_minor": 5
-}
+import streamlit as st
+import os
+import json
+import sqlite3
+import urllib.request
+import urllib.parse
+import pandas as pd
+import urllib3
+from urllib3.filepost import encode_multipart_formdata
+from gtts import gTTS
+import io
+
+# ---------- Load API keys from Streamlit Secrets ----------
+GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
+GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
+DB_PATH = "ca_model.db"
+
+# ---------- 1. Speech -> Text (Groq API) ----------
+def speech_to_text(audio_bytes):
+    body, content_type = encode_multipart_formdata({
+        "file": ("audio.wav", audio_bytes, "audio/wav"),
+        "model": "whisper-large-v3-turbo",
+        "response_format": "text"
+    })
+    http = urllib3.PoolManager()
+    response = http.request(
+        "POST",
+        "https://api.groq.com/openai/v1/audio/transcriptions",
+        body=body,
+        headers={
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Content-Type": content_type
+        }
+    )
+    if response.status != 200:
+        raise Exception(f"Groq API error {response.status}: {response.data.decode()}")
+    return response.data.decode("utf-8").strip()
+
+# ---------- 2. Text -> SQL (Gemini API) ----------
+def text_to_sql(user_question):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
+    prompt = f"""
+You are a SQLite expert. Convert the user question into ONE SQLite SELECT query.
+
+Table: transactions
+Columns: InvoiceID, StockCode, Description, Quantity, InvoiceDate, Price,
+         Cost, Sales, Profit, Loss, "Customer ID", Country, InvoiceTotal, Year, Month
+
+Rules:
+- Output ONLY the SQL query, no markdown, no explanation.
+- Quote columns with spaces using double quotes, e.g. "Customer ID".
+- Use only SELECT statements.
+
+Question: {user_question}
+SQL:
+"""
+    payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
+    with urllib.request.urlopen(req) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    sql = data["candidates"][0]["content"]["parts"][0]["text"]
+    return sql.replace("```sql", "").replace("```", "").strip()
+
+# ---------- 3. Run SQL on SQLite ----------
+def run_sql(sql):
+    if not sql.strip().lower().startswith("select"):
+        raise ValueError("Only SELECT queries are allowed.")
+    conn = sqlite3.connect(DB_PATH)
+    df = pd.read_sql_query(sql, conn)
+    conn.close()
+    return df
+
+# ---------- 4. Text -> Speech (Google TTS via gTTS) ----------
+def text_to_speech(text):
+    tts = gTTS(text=text, lang="en")
+    audio_buffer = io.BytesIO()
+    tts.write_to_fp(audio_buffer)
+    audio_buffer.seek(0)
+    return audio_buffer
+
+# ==========================================
+# STREAMLIT UI
+# ==========================================
+st.set_page_config(page_title="CA Voice Assistant", layout="centered")
+st.title("🎙️ CA Voice Assistant")
+st.markdown("Record your question below. The model will answer with voice.")
+
+audio_value = st.audio_input("Record your question", key="mic_input")
+
+if audio_value is not None:
+    st.write("Processing your voice...")
+    audio_bytes = audio_value.read()
+
+    try:
+        question = speech_to_text(audio_bytes)
+        st.success(f"**You asked:** {question}")
+
+        sql = text_to_sql(question)
+        st.code(sql, language="sql")
+
+        df = run_sql(sql)
+        st.dataframe(df)
+
+        if df.empty:
+            answer_text = "No records found for your question."
+        else:
+            answer_text = "The result is: " + df.head(3).to_string(index=False)
+
+        audio_buffer = text_to_speech(answer_text)
+        st.audio(audio_buffer, format="audio/mp3")
+
+    except Exception as e:
+        st.error(f"An error occurred: {e}")
