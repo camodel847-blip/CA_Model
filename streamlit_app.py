@@ -38,7 +38,7 @@ def speech_to_text(audio_bytes):
 
 # ---------- 2. Text -> SQL (Gemini API) ----------
 def text_to_sql(user_question):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
     prompt = f"""
 You are a SQLite expert. Convert the user question into ONE SQLite SELECT query.
 
