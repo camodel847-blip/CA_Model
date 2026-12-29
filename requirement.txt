@@ -1,4 +1,4 @@
 streamlit
 pandas
 urllib3
-gtts
+gTTS
