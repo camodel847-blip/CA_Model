@@ -38,7 +38,9 @@ def speech_to_text(audio_bytes):
 
 # ---------- 2. Text -> SQL (Gemini API) ----------
 def text_to_sql(user_question):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+    model_name = "gemini-1.5-flash"   # or "gemini-flash-latest"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
+
     prompt = f"""
 You are a SQLite expert. Convert the user question into ONE SQLite SELECT query.
 
@@ -54,14 +56,20 @@ Rules:
 Question: {user_question}
 SQL:
 """
+
     payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
     req = urllib.request.Request(
         url, data=payload,
         headers={"Content-Type": "application/json"},
         method="POST"
     )
-    with urllib.request.urlopen(req) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+
+    try:
+        with urllib.request.urlopen(req) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise Exception(f"Gemini error {e.code}: {e.read().decode('utf-8')}")
+
     sql = data["candidates"][0]["content"]["parts"][0]["text"]
     return sql.replace("```sql", "").replace("```", "").strip()
 
