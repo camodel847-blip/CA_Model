@@ -12,7 +12,7 @@ import io
 
 # ---------- Load API keys from Streamlit Secrets ----------
 GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
-GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
+GEMINI_API_KEY = st.secrets["AIzaSQLKey"]
 DB_PATH = "ca_model.db"
 
 # ---------- 1. Speech -> Text (Groq API) ----------
