@@ -3,7 +3,6 @@ import streamlit.components.v1 as components
 import os
 import tempfile
 import json
-import re
 import sqlite3
 import urllib.request
 import urllib.error
@@ -22,7 +21,7 @@ DB_PATH = "ca_model.db"
 # ==========================================================
 # Versioned component dir to avoid browser cache issues
 # ==========================================================
-COMPONENT_NAME = "mic_agent_v4"
+COMPONENT_NAME = "mic_agent_v5"
 COMPONENT_DIR = os.path.join(tempfile.gettempdir(), COMPONENT_NAME)
 os.makedirs(COMPONENT_DIR, exist_ok=True)
 INDEX_HTML_PATH = os.path.join(COMPONENT_DIR, "index.html")
@@ -47,18 +46,19 @@ HTML_CODE = r"""
     user-select: none;
   }
   #statusText {
-    font-size: 30px;
+    font-size: 28px;
     color: #9aa0a6;
-    margin-bottom: 28px;
+    margin-bottom: 26px;
     letter-spacing: 0.5px;
     text-align: center;
+    padding: 0 12px;
   }
   .bars {
     display: flex;
     gap: 14px;
     align-items: center;
     height: 80px;
-    margin-bottom: 24px;
+    margin-bottom: 22px;
   }
   .bar {
     width: 22px;
@@ -77,19 +77,33 @@ HTML_CODE = r"""
     font-size: 28px;
     cursor: pointer;
     box-shadow: 0 0 24px rgba(59, 110, 246, 0.55);
-    transition: transform 0.15s ease, background 0.2s;
+    transition: transform 0.15s ease, background 0.2s, opacity 0.2s;
   }
   .mic-btn.recording {
     background: #e53935;
     box-shadow: 0 0 24px rgba(229, 57, 53, 0.65);
   }
-  .mic-btn:hover {
+  .mic-btn.speaking {
+    background: #8e24aa;
+    box-shadow: 0 0 24px rgba(142, 36, 170, 0.65);
+  }
+  .mic-btn.processing {
+    background: #fb8c00;
+    box-shadow: 0 0 24px rgba(251, 140, 0, 0.55);
+  }
+  .mic-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .mic-btn:hover:not(:disabled) {
     transform: scale(1.06);
   }
   .hint {
     color: #6b7280;
     font-size: 13px;
     margin-top: 12px;
+    text-align: center;
   }
 </style>
 </head>
@@ -102,25 +116,26 @@ HTML_CODE = r"""
     <div class="bar" id="b3"></div>
   </div>
   <button class="mic-btn" id="micBtn" title="Click to speak">🎙️</button>
-  <div class="hint">Say "stop" or tap mic to pause</div>
+  <div class="hint" id="hintText">Tap mic to ask a question</div>
 
 <script>
+  let mode = "idle"; // idle | recording | processing | speaking
   let mediaRecorder = null;
   let audioChunks = [];
   let audioContext = null;
   let analyser = null;
   let dataArray = null;
   let stream = null;
-  let isRecording = false;
   let hasSpoken = false;
   let lastVoiceTime = 0;
-  let autoListen = true;
-  let backendPaused = false;
   let animFrameId = null;
+  let currentAudio = null;
   let lastAnswerId = null;
+  let initialized = false;
 
   const statusText = document.getElementById("statusText");
   const micBtn = document.getElementById("micBtn");
+  const hintText = document.getElementById("hintText");
   const bars = [
     document.getElementById("b0"),
     document.getElementById("b1"),
@@ -138,18 +153,100 @@ HTML_CODE = r"""
   sendMessage("streamlit:componentReady", { apiVersion: 1 });
   sendMessage("streamlit:setFrameHeight", { height: 300 });
 
+  function updateUI() {
+    micBtn.classList.remove("recording", "speaking", "processing");
+
+    if (mode === "idle") {
+      micBtn.disabled = false;
+      micBtn.innerText = "🎙️";
+      micBtn.title = "Click to speak";
+      statusText.innerText = "Tap Mic to Speak";
+      hintText.innerText = "Tap mic to ask a question";
+      resetBars();
+    } else if (mode === "recording") {
+      micBtn.disabled = false;
+      micBtn.classList.add("recording");
+      micBtn.innerText = "⏹";
+      micBtn.title = "Click to stop recording";
+      statusText.innerText = "Listening...";
+      hintText.innerText = "Speak now — stops automatically when you pause";
+    } else if (mode === "processing") {
+      micBtn.disabled = true;
+      micBtn.classList.add("processing");
+      micBtn.innerText = "⏳";
+      micBtn.title = "Thinking...";
+      statusText.innerText = "Thinking...";
+      hintText.innerText = "Please wait while I prepare your answer";
+      resetBars();
+    } else if (mode === "speaking") {
+      micBtn.disabled = false;
+      micBtn.classList.add("speaking");
+      micBtn.innerText = "⏹";
+      micBtn.title = "Click to stop AI speech";
+      statusText.innerText = "Speaking...";
+      hintText.innerText = "Tap button to stop speech, then tap again to speak";
+      animateSpeakingBars();
+    }
+  }
+
+  function resetBars() {
+    bars.forEach((b, i) => {
+      b.style.height = "28px";
+      b.style.opacity = "0.35";
+    });
+  }
+
+  function animateSpeakingBars() {
+    // handled by interval below
+  }
+
+  // Gentle idle/speaking bar animation
+  setInterval(() => {
+    if (mode === "speaking") {
+      bars.forEach((bar, idx) => {
+        const h = 22 + Math.abs(Math.sin(Date.now() / 180 + idx * 1.2)) * 44;
+        bar.style.height = h + "px";
+        bar.style.opacity = "1";
+      });
+    }
+  }, 80);
+
   micBtn.addEventListener("click", () => {
-    if (isRecording) {
+    if (mode === "recording") {
       stopRecording();
-    } else {
-      // Manual mic click resumes listening
-      backendPaused = false;
-      autoListen = true;
+    } else if (mode === "speaking") {
+      // 1st click: interrupt/stop AI speech
+      stopCurrentAudio();
+      mode = "idle";
+      updateUI();
+      statusText.innerText = "Stopped. Tap Mic to Speak";
+    } else if (mode === "idle") {
       startRecording();
+    } else if (mode === "processing") {
+      // Locked while AI is generating
+      return;
     }
   });
 
+  function stopCurrentAudio() {
+    if (currentAudio) {
+      try {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+      } catch (e) {}
+      currentAudio = null;
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
   async function startRecording() {
+    if (mode !== "idle") return;
+
+    // Stop any residual audio just in case
+    stopCurrentAudio();
+
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -170,7 +267,8 @@ HTML_CODE = r"""
         const reader = new FileReader();
         reader.onloadend = () => {
           const base64 = reader.result.split(",")[1];
-          statusText.innerText = "Thinking...";
+          mode = "processing";
+          updateUI();
           sendMessage("streamlit:setComponentValue", {
             value: {
               id: Date.now(),
@@ -185,22 +283,22 @@ HTML_CODE = r"""
       };
 
       mediaRecorder.start();
-      isRecording = true;
+      mode = "recording";
       hasSpoken = false;
       lastVoiceTime = Date.now();
-      statusText.innerText = "Listening...";
-      micBtn.classList.add("recording");
-      micBtn.innerText = "⏹";
+      updateUI();
 
       monitorVolume();
     } catch (err) {
+      mode = "idle";
+      updateUI();
       statusText.innerText = "Mic Permission Needed";
       console.error(err);
     }
   }
 
   function monitorVolume() {
-    if (!isRecording || !analyser) return;
+    if (mode !== "recording" || !analyser) return;
     analyser.getByteTimeDomainData(dataArray);
 
     let sum = 0;
@@ -211,11 +309,12 @@ HTML_CODE = r"""
     const rms = Math.sqrt(sum / dataArray.length);
 
     const base = 18;
-    const maxAdd = 52;
+    const maxAdd = 50;
     bars.forEach((bar, idx) => {
       const wave = Math.abs(Math.sin(Date.now() / 220 + idx * 1.1));
       const level = Math.min(1, rms * 10) * (0.65 + 0.35 * wave);
       bar.style.height = (base + level * maxAdd) + "px";
+      bar.style.opacity = "1";
     });
 
     const now = Date.now();
@@ -224,7 +323,7 @@ HTML_CODE = r"""
       lastVoiceTime = now;
     }
 
-    // Auto-stop after ~1.4s of silence
+    // Auto-stop after ~1.4s silence
     if (hasSpoken && (now - lastVoiceTime > 1400)) {
       stopRecording();
       return;
@@ -234,10 +333,7 @@ HTML_CODE = r"""
   }
 
   function stopRecording() {
-    if (!mediaRecorder) return;
-    isRecording = false;
-    micBtn.classList.remove("recording");
-    micBtn.innerText = "🎙️";
+    if (!mediaRecorder || mode !== "recording") return;
     if (animFrameId) cancelAnimationFrame(animFrameId);
     if (mediaRecorder.state !== "inactive") {
       mediaRecorder.stop();
@@ -256,57 +352,74 @@ HTML_CODE = r"""
     analyser = null;
   }
 
+  function playAnswer(audioB64, answerText) {
+    // Never overlap
+    stopCurrentAudio();
+
+    mode = "speaking";
+    updateUI();
+
+    currentAudio = new Audio("data:audio/mp3;base64," + audioB64);
+    currentAudio.onended = () => {
+      currentAudio = null;
+      if (mode === "speaking") {
+        mode = "idle";
+        updateUI();
+      }
+    };
+    currentAudio.onerror = () => {
+      fallbackSpeech(answerText);
+    };
+    currentAudio.play().catch(() => {
+      fallbackSpeech(answerText);
+    });
+  }
+
+  function fallbackSpeech(answerText) {
+    if ("speechSynthesis" in window && answerText) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(answerText);
+      u.onend = () => {
+        if (mode === "speaking") {
+          mode = "idle";
+          updateUI();
+        }
+      };
+      u.onerror = () => {
+        if (mode === "speaking") {
+          mode = "idle";
+          updateUI();
+        }
+      };
+      window.speechSynthesis.speak(u);
+    } else {
+      mode = "idle";
+      updateUI();
+    }
+  }
+
   window.addEventListener("message", (event) => {
     if (!event.data || event.data.type !== "streamlit:render") return;
     const args = event.data.args || {};
     const answerId = args.answer_id;
     const audioB64 = args.answer_audio_b64;
-    const listenState = args.listen_state || "active";
+    const answerText = args.answer_text;
 
-    if (listenState === "paused") {
-      backendPaused = true;
-      autoListen = false;
-      if (!isRecording) {
-        statusText.innerText = "Paused (Tap Mic)";
-      }
-    } else if (listenState === "active") {
-      backendPaused = false;
+    // First render: remember existing answer_id, do not replay old audio
+    if (!initialized) {
+      initialized = true;
+      lastAnswerId = answerId || 0;
+      return;
     }
 
-    if (audioB64 && answerId && answerId !== lastAnswerId) {
+    // Only play if a strictly newer answer arrives
+    if (audioB64 && typeof answerId === "number" && answerId > lastAnswerId) {
       lastAnswerId = answerId;
-      statusText.innerText = "Speaking...";
-
-      const audio = new Audio("data:audio/mp3;base64," + audioB64);
-      audio.play().then(() => {
-        audio.onended = () => {
-          if (!backendPaused && autoListen) {
-            statusText.innerText = "Listening...";
-            startRecording();
-          } else {
-            statusText.innerText = "Paused (Tap Mic)";
-          }
-        };
-      }).catch(() => {
-        if ("speechSynthesis" in window && args.answer_text) {
-          const u = new SpeechSynthesisUtterance(args.answer_text);
-          u.onend = () => {
-            if (!backendPaused && autoListen) {
-              statusText.innerText = "Listening...";
-              startRecording();
-            } else {
-              statusText.innerText = "Paused (Tap Mic)";
-            }
-          };
-          window.speechSynthesis.speak(u);
-        } else {
-          statusText.innerText = backendPaused ? "Paused (Tap Mic)" : "Tap Mic to Speak";
-        }
-      });
-    } else if (!backendPaused && !isRecording && statusText.innerText === "Paused (Tap Mic)") {
-      statusText.innerText = "Tap Mic to Speak";
+      playAnswer(audioB64, answerText);
     }
   });
+
+  updateUI();
 </script>
 </body>
 </html>
@@ -356,9 +469,7 @@ def call_gemini(prompt, json_mode=False):
     if json_mode:
         generation_config["responseMimeType"] = "application/json"
 
-    body = {
-        "contents": [{"parts": [{"text": prompt}]}]
-    }
+    body = {"contents": [{"parts": [{"text": prompt}]}]}
     if generation_config:
         body["generationConfig"] = generation_config
 
@@ -442,7 +553,6 @@ Rules for SQL:
     try:
         parsed = json.loads(raw)
     except Exception:
-        # Fallback if JSON parsing fails
         parsed = {"intent": "chat", "reply": raw, "sql": ""}
     return parsed
 
@@ -462,7 +572,6 @@ def execute_with_retry(user_question, sql):
     try:
         return run_sql(sql), sql, None
     except Exception as first_err:
-        # Ask Gemini to fix the SQL
         schema = get_db_schema()
         fix_prompt = f"""
 The user asked: "{user_question}"
@@ -562,16 +671,14 @@ if result and result.get("id") != st.session_state.last_audio_id:
 
         st.session_state.question = question
 
-        # Route intent
         routed = route_and_generate_sql(question, st.session_state.history)
         intent = routed.get("intent", "chat")
         reply = routed.get("reply", "")
         sql = routed.get("sql", "")
 
-        # Hard stop keywords safeguard
         stop_words = ["stop", "pause", "cancel", "quit", "exit", "bye", "shut up", "stop listening"]
         if intent == "stop" or any(w == question.lower().strip().strip(".!?") for w in stop_words):
-            answer_text = reply or "Okay, I have stopped listening. Tap the microphone whenever you need me."
+            answer_text = reply or "Okay, I have stopped. Tap the microphone whenever you need me."
             st.session_state.listen_state = "paused"
             st.session_state.sql = ""
             st.session_state.df = None
@@ -584,13 +691,11 @@ if result and result.get("id") != st.session_state.last_audio_id:
             st.session_state.df = df
 
         else:
-            # Chat / greetings / general CA advice
             st.session_state.listen_state = "active"
             answer_text = reply or "Hello! I am your CA voice assistant. You can ask me about sales, profit, loss, or customers."
             st.session_state.sql = ""
             st.session_state.df = None
 
-        # Save conversation history
         st.session_state.history.append({"role": "user", "content": question})
         st.session_state.history.append({"role": "assistant", "content": answer_text})
 
@@ -626,7 +731,6 @@ if st.session_state.df is not None:
     st.markdown("### 📊 Query Result")
     st.dataframe(st.session_state.df)
 
-# Show history at bottom
 if st.session_state.history:
     with st.expander("Conversation History"):
         for msg in st.session_state.history[-10:]:
