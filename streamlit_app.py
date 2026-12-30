@@ -1011,7 +1011,7 @@ active_chat = get_active_chat()
 # 5. SIDEBAR
 # ==========================================================
 with st.sidebar:
-    st.markdown("### ✨ CA Assist")
+    st.markdown("### CA Assist")
 
     if st.button("＋ New", use_container_width=True, key="new_chat_sidebar"):
         create_new_chat()
@@ -1060,7 +1060,7 @@ st.markdown(
 st.markdown(
     """
     <div style="display:flex;align-items:center;gap:10px;padding-top:4px;margin-bottom:8px;">
-        <span style="font-size:30px;">✨</span>
+        <span style="font-size:30px;"></span>
         <span style="font-size:30px;font-family:Georgia,serif;font-weight:600;color:var(--text-color, #111827);">
             Evening thoughts — CA Assist
         </span>
@@ -1087,7 +1087,7 @@ audio_component(
 # ==========================================================
 # 8. CONVERSATION AREA
 # ==========================================================
-st.markdown("### 💬 Conversation")
+st.markdown()
 
 if st.session_state.error:
     st.error(f"An error occurred: {st.session_state.error}")
@@ -1098,7 +1098,7 @@ for idx, msg in enumerate(active_chat["messages"]):
     if msg["role"] == "user":
         st.chat_message("user").write(msg["content"])
     else:
-        with st.chat_message("assistant", avatar="✨"):
+        with st.chat_message("assistant"):
             if is_last and msg.get("is_new"):
                 st.write_stream(typewriter_stream(msg["content"], initial_delay=0.45))
                 msg["is_new"] = False
@@ -1132,7 +1132,7 @@ if st.session_state.df is not None:
 # 9. FEEDBACK / MEMORY SECTION
 # ==========================================================
 if st.session_state.question:
-    st.markdown("### 🧠 Teach CA Assist (Feedback Memory)")
+    st.markdown("### Teach CA Assist (Feedback Memory)")
     fb_col1, fb_col2 = st.columns(2)
 
     with fb_col1:
