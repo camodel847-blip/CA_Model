@@ -860,10 +860,13 @@ if not st.session_state.chats:
     create_new_chat()
 
 def get_active_chat():
+active_chat = get_active_chat()
     for c in st.session_state.chats:
         if c["id"] == st.session_state.active_chat_id:
             return c
     return st.session_state.chats[0]
+
+active_chat = get_active_chat()
 
 # ==========================================================
 # STREAMLIT UI
