@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. BOTTOM INPUT BAR + MIC COMPONENT (v13)
+# 1. BOTTOM INPUT BAR + MIC COMPONENT (v14)
 # ==========================================================
-MIC_NAME = "mic_gemini_v13"
+MIC_NAME = "mic_gemini_v14"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -423,9 +423,9 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
 # ==========================================================
-# 2. HIDDEN AUDIO PLAYER COMPONENT (v13)
+# 2. HIDDEN AUDIO PLAYER COMPONENT (v14)
 # ==========================================================
-AUDIO_NAME = "audio_auto_v13"
+AUDIO_NAME = "audio_auto_v14"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -941,12 +941,14 @@ def create_new_chat():
     except Exception:
         greeting_audio = ""
 
-    chat_id = str(datetime.datetime.now().timestamp())
+    now = datetime.datetime.now()
+    chat_id = str(now.timestamp())
     chat = {
         "id": chat_id,
-        "title": "New CA Chat",
+        "title": "New chat",
         "pinned": False,
-        "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "date_key": now.strftime("%Y-%m-%d"),
+        "created_at": now.strftime("%Y-%m-%d %H:%M"),
         "messages": [
             {"role": "assistant", "content": greeting, "is_new": True}
         ]
@@ -985,7 +987,7 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
-GREETING_VERSION = "v4_pin_rename_delete_aligned"
+GREETING_VERSION = "v5_visible_claude_sidebar"
 if st.session_state.get("greeting_version") != GREETING_VERSION:
     st.session_state.chats = []
     st.session_state.active_chat_id = None
@@ -995,10 +997,11 @@ if st.session_state.get("greeting_version") != GREETING_VERSION:
 if not st.session_state.chats:
     create_new_chat()
 
-# Ensure all chats have pinned key
 for c in st.session_state.chats:
     if "pinned" not in c:
         c["pinned"] = False
+    if "date_key" not in c:
+        c["date_key"] = c.get("created_at", datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))[:10]
 
 
 def get_active_chat():
@@ -1009,91 +1012,143 @@ def get_active_chat():
 
 
 active_chat = get_active_chat()
+today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT CSS (Aligns conversation + bottom bar with robot logo)
+# GLOBAL LAYOUT + SIDEBAR CSS (EXPLICIT VISIBLE COLORS)
 # ==========================================================
 st.markdown(
-    f"""
+    """
     <style>
-    /* Center main container and keep consistent width */
-    .block-container {{
+    /* Sidebar background + text visibility */
+    section[data-testid="stSidebar"] {
+        background-color: #f9fafb !important;
+    }
+    section[data-testid="stSidebar"] * {
+        color: #111827;
+    }
+
+    /* Main content width so robot logo & bottom bar align */
+    .block-container {
         max-width: 860px !important;
         padding-left: 1rem !important;
         padding-right: 1rem !important;
         margin: 0 auto !important;
-    }}
+    }
 
-    /* Sticky bottom dock aligned to exact same container edge */
-    .st-key-dock_container {{
+    /* Sticky bottom bar */
+    .st-key-dock_container {
         position: sticky;
         bottom: 8px;
         z-index: 9999;
         background: transparent;
         width: 100%;
-    }}
+    }
 
-    /* Sidebar clean chat row buttons */
-    section[data-testid="stSidebar"] button[kind="secondary"] {{
-        background-color: transparent !important;
-        color: var(--text-color, #e5e7eb) !important;
-        border: 1px solid transparent !important;
+    /* Top "+ New chat" pill button */
+    .st-key-new_chat_box button {
+        background-color: #ffffff !important;
+        color: #111827 !important;
+        border: 1px solid #e5e7eb !important;
         border-radius: 999px !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+        padding: 8px 16px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+        justify-content: center !important;
+    }
+    .st-key-new_chat_box button:hover {
+        background-color: #f3f4f6 !important;
+        border-color: #d1d5db !important;
+    }
+
+    /* Inactive chat row button */
+    [class*="st-key-chatrow_inactive_"] button {
+        background-color: transparent !important;
+        color: #374151 !important;
+        border: none !important;
+        border-radius: 10px !important;
+        font-weight: 400 !important;
+        font-size: 14px !important;
         text-align: left !important;
         justify-content: flex-start !important;
-        font-weight: 400 !important;
-        padding: 7px 14px !important;
+        padding: 8px 10px !important;
         box-shadow: none !important;
-        transition: background 0.15s, border-color 0.15s;
-    }}
-    section[data-testid="stSidebar"] button[kind="secondary"]:hover {{
-        background-color: rgba(255,255,255,0.08) !important;
-    }}
+    }
+    [class*="st-key-chatrow_inactive_"] button:hover {
+        background-color: #eceef2 !important;
+        color: #111827 !important;
+    }
 
-    /* Active chat: bold + blue outline pill (like screenshot) */
-    .st-key-chatrow_{active_chat['id']} button {{
-        border: 1.8px solid #2563eb !important;
-        background-color: rgba(37, 99, 235, 0.08) !important;
+    /* Active chat row button (soft blue pill + bold blue text) */
+    [class*="st-key-chatrow_active_"] button {
+        background-color: #dbeafe !important;
         color: #1d4ed8 !important;
-        font-weight: 700 !important;
-        border-radius: 999px !important;
-    }}
+        border: none !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+        text-align: left !important;
+        justify-content: flex-start !important;
+        padding: 8px 10px !important;
+        box-shadow: none !important;
+    }
 
-    /* Three-dot menu button compact */
-    section[data-testid="stSidebar"] div[data-testid="stPopover"] button {{
-        border-radius: 50% !important;
-        padding: 4px 8px !important;
+    /* Three dots menu button */
+    [data-testid="stSidebar"] [data-testid="stPopover"] button {
+        background-color: transparent !important;
+        color: #4b5563 !important;
+        border: none !important;
+        border-radius: 8px !important;
+        padding: 6px 8px !important;
         min-width: 32px !important;
-        text-align: center !important;
+        box-shadow: none !important;
         justify-content: center !important;
-    }}
+    }
+    [data-testid="stSidebar"] [data-testid="stPopover"] button:hover {
+        background-color: #e5e7eb !important;
+        color: #111827 !important;
+    }
+
+    /* Popover menu items (Rename / Pin / Delete) */
+    [data-testid="stPopoverBody"] button {
+        background-color: transparent !important;
+        color: #111827 !important;
+        border: none !important;
+        border-radius: 8px !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        font-weight: 500 !important;
+        font-size: 14px !important;
+        padding: 8px 10px !important;
+    }
+    [data-testid="stPopoverBody"] button:hover {
+        background-color: #f3f4f6 !important;
+    }
     </style>
     """,
     unsafe_allow_html=True
 )
 
 # ==========================================================
-# 5. SIDEBAR: NEW CHAT + PIN / RENAME / DELETE ONLY
+# 5. SIDEBAR: NEW CHAT + GROUPED LIST + 3-DOT MENU
 # ==========================================================
 with st.sidebar:
-    st.markdown("### CA Assist")
+    new_btn_box = st.container(key="new_chat_box")
+    with new_btn_box:
+        if st.button("⊕ New chat", use_container_width=True, key="new_chat_sidebar"):
+            create_new_chat()
+            st.rerun()
 
-    if st.button("＋ New Chat", use_container_width=True, key="new_chat_sidebar"):
-        create_new_chat()
-        st.rerun()
+    # Group chats: Pinned, Today, Yesterday/Earlier
+    pinned_chats = [c for c in st.session_state.chats if c.get("pinned")]
+    unpinned_chats = [c for c in st.session_state.chats if not c.get("pinned")]
+    today_chats = [c for c in unpinned_chats if c.get("date_key") == today_str]
+    earlier_chats = [c for c in unpinned_chats if c.get("date_key") != today_str]
 
-    st.markdown("#### Chats")
-
-    # Sort: pinned first, then existing order
-    ordered_chats = sorted(
-        st.session_state.chats,
-        key=lambda c: (0 if c.get("pinned") else 1)
-    )
-
-    for chat in ordered_chats:
+    def render_chat_row(chat):
         cid = chat["id"]
 
-        # Inline Rename Mode
         if st.session_state.get("renaming_chat_id") == cid:
             new_name = st.text_input(
                 "Rename chat",
@@ -1112,17 +1167,17 @@ with st.sidebar:
                 if st.button("Cancel", key=f"cancel_rename_{cid}", use_container_width=True):
                     st.session_state.renaming_chat_id = None
                     st.rerun()
-            continue
+            return
 
-        # Normal Chat Row
-        row_main, row_menu = st.columns([5.2, 1])
+        row_main, row_menu = st.columns([5.4, 1])
 
         with row_main:
-            row_container = st.container(key=f"chatrow_{cid}")
-            with row_container:
-                pin_prefix = "📌 " if chat.get("pinned") else ""
-                label = f"{pin_prefix}{chat['title']}"
-                if st.button(label, key=f"select_chat_{cid}", use_container_width=True):
+            is_active = (cid == st.session_state.active_chat_id)
+            key_name = f"chatrow_active_{cid}" if is_active else f"chatrow_inactive_{cid}"
+            row_box = st.container(key=key_name)
+            with row_box:
+                prefix = "📌 " if chat.get("pinned") else ""
+                if st.button(f"{prefix}{chat['title']}", key=f"select_chat_{cid}", use_container_width=True):
                     st.session_state.active_chat_id = cid
                     st.session_state.answer_id += 1
                     st.rerun()
@@ -1149,13 +1204,28 @@ with st.sidebar:
                     st.session_state.answer_id += 1
                     st.rerun()
 
+    if pinned_chats:
+        st.markdown("<div style='font-size:12px;color:#6b7280;font-weight:600;margin:10px 0 4px 0;'>Pinned</div>", unsafe_allow_html=True)
+        for chat in pinned_chats:
+            render_chat_row(chat)
+
+    if today_chats:
+        st.markdown("<div style='font-size:12px;color:#6b7280;font-weight:600;margin:10px 0 4px 0;'>Today</div>", unsafe_allow_html=True)
+        for chat in today_chats:
+            render_chat_row(chat)
+
+    if earlier_chats:
+        st.markdown("<div style='font-size:12px;color:#6b7280;font-weight:600;margin:10px 0 4px 0;'>Earlier</div>", unsafe_allow_html=True)
+        for chat in earlier_chats:
+            render_chat_row(chat)
+
 # ==========================================================
 # 6. VISIBLE HEADER
 # ==========================================================
 st.markdown(
     """
     <div style="display:flex;align-items:center;gap:10px;padding-top:4px;margin-bottom:8px;">
-        <span style="font-size:26px;font-family:Georgia,serif;font-weight:600;color:var(--text-color, #111827);">
+        <span style="font-size:24px;font-family:Georgia,serif;font-weight:600;color:#111827;">
             Evening thoughts — CA Assist
         </span>
     </div>
@@ -1190,7 +1260,6 @@ for idx, msg in enumerate(active_chat["messages"]):
     if msg["role"] == "user":
         st.chat_message("user").write(msg["content"])
     else:
-        # Default Streamlit robot avatar aligns left with the input bar
         with st.chat_message("assistant", avatar="🤖"):
             if is_last and msg.get("is_new"):
                 st.write_stream(typewriter_stream(msg["content"], initial_delay=0.45))
@@ -1332,8 +1401,8 @@ if result and result.get("id") != st.session_state.last_audio_id:
         active_chat["messages"].append({"role": "user", "content": question})
         active_chat["messages"].append({"role": "assistant", "content": answer_text, "is_new": True})
 
-        if active_chat["title"] == "New CA Chat" and question:
-            active_chat["title"] = question[:32] + ("..." if len(question) > 32 else "")
+        if active_chat["title"] in ("New chat", "New CA Chat") and question:
+            active_chat["title"] = question[:34] + ("..." if len(question) > 34 else "")
 
         audio_b64 = text_to_speech_b64(answer_text)
         st.session_state.pending_audio_b64 = audio_b64
