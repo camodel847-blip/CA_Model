@@ -1176,7 +1176,7 @@ with st.sidebar:
             key_name = f"chatrow_active_{cid}" if is_active else f"chatrow_inactive_{cid}"
             row_box = st.container(key=key_name)
             with row_box:
-                prefix = "📌 " if chat.get("pinned") else ""
+                prefix = if chat.get("pinned") else ""
                 if st.button(f"{prefix}{chat['title']}", key=f"select_chat_{cid}", use_container_width=True):
                     st.session_state.active_chat_id = cid
                     st.session_state.answer_id += 1
@@ -1184,16 +1184,16 @@ with st.sidebar:
 
         with row_menu:
             with st.popover("⋯", use_container_width=True):
-                if st.button("✏️ Rename", key=f"menu_rename_{cid}", use_container_width=True):
+                if st.button("Rename", key=f"menu_rename_{cid}", use_container_width=True):
                     st.session_state.renaming_chat_id = cid
                     st.rerun()
 
-                pin_label = "📌 Unpin" if chat.get("pinned") else "📌 Pin"
+                pin_label = "Unpin" if chat.get("pinned") else "Pin"
                 if st.button(pin_label, key=f"menu_pin_{cid}", use_container_width=True):
                     chat["pinned"] = not chat.get("pinned", False)
                     st.rerun()
 
-                if st.button("🗑️ Delete", key=f"menu_delete_{cid}", use_container_width=True):
+                if st.button("Delete", key=f"menu_delete_{cid}", use_container_width=True):
                     st.session_state.chats = [
                         c for c in st.session_state.chats if c["id"] != cid
                     ]
