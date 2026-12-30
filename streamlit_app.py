@@ -797,7 +797,7 @@ active_chat = get_active_chat()
 # SIDEBAR: New button + Chat history
 # ==========================================================
 with st.sidebar:
-    st.markdown("### ✨ CA Assist")
+    st.markdown("###CA Assist")
     if st.button("＋ New", use_container_width=True, key="new_chat_sidebar"):
         create_new_chat()
         st.rerun()
@@ -819,7 +819,7 @@ with head_l:
     st.markdown(
         """
         <div style="display:flex;align-items:center;gap:10px;padding-top:6px;">
-            <span style="font-size:30px;">✨</span>
+            <span style="font-size:30px;"></span>
             <span style="font-size:30px;font-family:Georgia,serif;color:#e5e7eb;">Evening thoughts — CA Assist</span>
         </div>
         """,
@@ -928,7 +928,7 @@ for idx, msg in enumerate(active_chat["messages"]):
     if msg["role"] == "user":
         st.chat_message("user").write(msg["content"])
     else:
-        with st.chat_message("assistant", avatar="✨"):
+        with st.chat_message("assistant"):
             if is_last and msg.get("is_new"):
                 # Typewriter while audio plays simultaneously
                 st.write_stream(typewriter_stream(msg["content"]))
