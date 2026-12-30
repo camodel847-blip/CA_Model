@@ -8,7 +8,13 @@ import urllib.request
 import urllib.error
 import base64
 import io
+import datetime
+import numpy as np
 import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
 import urllib3
 from urllib3.filepost import encode_multipart_formdata
 from gtts import gTTS
@@ -21,7 +27,7 @@ DB_PATH = "ca_model.db"
 # ==========================================================
 # Versioned component dir to avoid browser cache issues
 # ==========================================================
-COMPONENT_NAME = "mic_agent_v5"
+COMPONENT_NAME = "mic_agent_v6"
 COMPONENT_DIR = os.path.join(tempfile.gettempdir(), COMPONENT_NAME)
 os.makedirs(COMPONENT_DIR, exist_ok=True)
 INDEX_HTML_PATH = os.path.join(COMPONENT_DIR, "index.html")
@@ -131,6 +137,7 @@ HTML_CODE = r"""
   let animFrameId = null;
   let currentAudio = null;
   let lastAnswerId = null;
+  let lastGreetingId = null;
   let initialized = false;
 
   const statusText = document.getElementById("statusText");
@@ -185,22 +192,16 @@ HTML_CODE = r"""
       micBtn.title = "Click to stop AI speech";
       statusText.innerText = "Speaking...";
       hintText.innerText = "Tap button to stop speech, then tap again to speak";
-      animateSpeakingBars();
     }
   }
 
   function resetBars() {
-    bars.forEach((b, i) => {
+    bars.forEach((b) => {
       b.style.height = "28px";
       b.style.opacity = "0.35";
     });
   }
 
-  function animateSpeakingBars() {
-    // handled by interval below
-  }
-
-  // Gentle idle/speaking bar animation
   setInterval(() => {
     if (mode === "speaking") {
       bars.forEach((bar, idx) => {
@@ -215,16 +216,12 @@ HTML_CODE = r"""
     if (mode === "recording") {
       stopRecording();
     } else if (mode === "speaking") {
-      // 1st click: interrupt/stop AI speech
       stopCurrentAudio();
       mode = "idle";
       updateUI();
       statusText.innerText = "Stopped. Tap Mic to Speak";
     } else if (mode === "idle") {
       startRecording();
-    } else if (mode === "processing") {
-      // Locked while AI is generating
-      return;
     }
   });
 
@@ -243,8 +240,6 @@ HTML_CODE = r"""
 
   async function startRecording() {
     if (mode !== "idle") return;
-
-    // Stop any residual audio just in case
     stopCurrentAudio();
 
     try {
@@ -287,7 +282,6 @@ HTML_CODE = r"""
       hasSpoken = false;
       lastVoiceTime = Date.now();
       updateUI();
-
       monitorVolume();
     } catch (err) {
       mode = "idle";
@@ -322,13 +316,10 @@ HTML_CODE = r"""
       hasSpoken = true;
       lastVoiceTime = now;
     }
-
-    // Auto-stop after ~1.4s silence
     if (hasSpoken && (now - lastVoiceTime > 1400)) {
       stopRecording();
       return;
     }
-
     animFrameId = requestAnimationFrame(monitorVolume);
   }
 
@@ -353,9 +344,7 @@ HTML_CODE = r"""
   }
 
   function playAnswer(audioB64, answerText) {
-    // Never overlap
     stopCurrentAudio();
-
     mode = "speaking";
     updateUI();
 
@@ -367,12 +356,8 @@ HTML_CODE = r"""
         updateUI();
       }
     };
-    currentAudio.onerror = () => {
-      fallbackSpeech(answerText);
-    };
-    currentAudio.play().catch(() => {
-      fallbackSpeech(answerText);
-    });
+    currentAudio.onerror = () => fallbackSpeech(answerText);
+    currentAudio.play().catch(() => fallbackSpeech(answerText));
   }
 
   function fallbackSpeech(answerText) {
@@ -404,15 +389,25 @@ HTML_CODE = r"""
     const answerId = args.answer_id;
     const audioB64 = args.answer_audio_b64;
     const answerText = args.answer_text;
+    const greetingId = args.greeting_id || 0;
+    const greetingAudio = args.greeting_audio_b64 || "";
 
-    // First render: remember existing answer_id, do not replay old audio
     if (!initialized) {
       initialized = true;
       lastAnswerId = answerId || 0;
+      lastGreetingId = greetingId;
+      if (greetingAudio && greetingId > 0) {
+        playAnswer(greetingAudio, "Hello! I am CA Assist. How can I help you?");
+      }
       return;
     }
 
-    // Only play if a strictly newer answer arrives
+    if (greetingId > lastGreetingId && greetingAudio) {
+      lastGreetingId = greetingId;
+      playAnswer(greetingAudio, "Hello! I am CA Assist. How can I help you?");
+      return;
+    }
+
     if (audioB64 && typeof answerId === "number" && answerId > lastAnswerId) {
       lastAnswerId = answerId;
       playAnswer(audioB64, answerText);
@@ -511,7 +506,7 @@ def get_db_schema():
     )
 
 # ==========================================================
-# 4. Step 1: Intent Router + SQL Generator
+# 4. Step 1: Intent Router + SQL + Chart Detection
 # ==========================================================
 def route_and_generate_sql(user_question, history):
     schema = get_db_schema()
@@ -532,13 +527,18 @@ Current user message: "{user_question}"
 Classify the user's intent into ONE of these:
 1. "stop" — if user wants to stop, pause, quit, exit, cancel, bye, shut up, or stop listening.
 2. "chat" — greetings (hello, hi, how are you), asking who you are, what you can do, general accounting/tax/CA advice that does NOT need querying the database.
-3. "sql" — asking about actual numbers/data in the database: sales, revenue, profit, loss, quantity, cost, customers, countries, invoices, year, month, stock codes, top products, totals, averages, comparisons, etc.
+3. "sql" — asking about actual numbers/data in the database without asking for a graph.
+4. "chart" — asking to plot/draw/graph/show a bar chart, histogram, box plot, line chart, or distribution from the database.
 
 Return STRICT JSON only (no markdown):
 {{
-  "intent": "stop" | "chat" | "sql",
-  "reply": "Natural conversational spoken answer if intent is chat or stop; empty string if sql",
-  "sql": "One valid SQLite SELECT query if intent is sql; empty string otherwise"
+  "intent": "stop" | "chat" | "sql" | "chart",
+  "reply": "Natural conversational spoken answer if intent is chat or stop; empty string otherwise",
+  "sql": "One valid SQLite SELECT query if intent is sql or chart; empty string otherwise",
+  "chart_type": "bar" | "histogram" | "box" | "line" | "none",
+  "x_col": "Column name for X axis if applicable, else empty",
+  "y_col": "Column name for Y axis / values if applicable, else empty",
+  "chart_title": "Short title for the chart"
 }}
 
 Rules for SQL:
@@ -548,12 +548,21 @@ Rules for SQL:
 - Use SUM(Sales) for total sales/revenue, SUM(Profit) for total profit, SUM(Loss) for total loss.
 - Filter by Year and Month using numbers (Year = 2010, Month = 5).
 - Never invent column names.
+- For bar charts, group by category and order descending where useful.
 """
     raw = call_gemini(prompt, json_mode=True)
     try:
         parsed = json.loads(raw)
     except Exception:
-        parsed = {"intent": "chat", "reply": raw, "sql": ""}
+        parsed = {
+            "intent": "chat",
+            "reply": raw,
+            "sql": "",
+            "chart_type": "none",
+            "x_col": "",
+            "y_col": "",
+            "chart_title": ""
+        }
     return parsed
 
 # ==========================================================
@@ -590,31 +599,170 @@ Return ONLY a corrected SQLite SELECT query, no markdown, no explanation.
         return df, fixed_sql, str(first_err)
 
 # ==========================================================
-# 6. Step 3: Summarize Query Result into Natural Speech
+# 6. NumPy Statistical Analysis Helper
 # ==========================================================
-def summarize_result(user_question, sql, df):
+def numpy_stats_summary(df):
+    """Use NumPy to deterministically compute sum, mean, min, max on numeric columns."""
+    stats = {}
+    if df is None or df.empty:
+        return stats
+
+    numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+    for col in numeric_cols[:6]:
+        arr = pd.to_numeric(df[col], errors="coerce").dropna().to_numpy(dtype=float)
+        if arr.size > 0:
+            stats[col] = {
+                "sum": float(np.sum(arr)),
+                "mean": float(np.mean(arr)),
+                "min": float(np.min(arr)),
+                "max": float(np.max(arr)),
+                "count": int(arr.size),
+                "std": float(np.std(arr))
+            }
+    return stats
+
+# ==========================================================
+# 7. Matplotlib Chart Generator
+# ==========================================================
+def generate_chart(df, chart_type, x_col, y_col, title):
+    """Return a Matplotlib figure for bar / histogram / box / line."""
+    if df is None or df.empty:
+        return None
+
+    chart_type = (chart_type or "none").lower()
+    if chart_type not in ["bar", "histogram", "box", "line"]:
+        return None
+
+    df = df.copy()
+    numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+
+    # Resolve y_col
+    if y_col and y_col in df.columns:
+        y = y_col
+    elif numeric_cols:
+        y = numeric_cols[0]
+    else:
+        return None
+
+    # Resolve x_col
+    if x_col and x_col in df.columns:
+        x = x_col
+    else:
+        non_numeric = [c for c in df.columns if c not in numeric_cols]
+        x = non_numeric[0] if non_numeric else None
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    fig.patch.set_facecolor("#121214")
+    ax.set_facecolor("#121214")
+    ax.tick_params(colors="#d1d5db")
+    for spine in ax.spines.values():
+        spine.set_color("#374151")
+    ax.yaxis.label.set_color("#e5e7eb")
+    ax.xaxis.label.set_color("#e5e7eb")
+    ax.title.set_color("#ffffff")
+
+    try:
+        if chart_type == "bar":
+            if x and x != y:
+                vals = df[[x, y]].copy()
+                vals[y] = pd.to_numeric(vals[y], errors="coerce")
+                vals = vals.dropna()
+                agg = vals.groupby(x)[y].sum().sort_values(ascending=False).head(15)
+                ax.bar([str(i) for i in agg.index], agg.to_numpy(), color="#4f86f7")
+                ax.set_xlabel(x)
+                ax.set_ylabel(y)
+                plt.xticks(rotation=35, ha="right")
+            else:
+                vals = pd.to_numeric(df[y], errors="coerce").dropna().head(30)
+                ax.bar(range(len(vals)), vals.to_numpy(), color="#4f86f7")
+                ax.set_ylabel(y)
+
+        elif chart_type == "histogram":
+            arr = pd.to_numeric(df[y], errors="coerce").dropna().to_numpy(dtype=float)
+            ax.hist(arr, bins=20, color="#60a5fa", edgecolor="#121214")
+            ax.set_xlabel(y)
+            ax.set_ylabel("Frequency")
+
+        elif chart_type == "box":
+            if x and x != y and df[x].nunique() <= 10:
+                groups = []
+                labels = []
+                tmp = df[[x, y]].copy()
+                tmp[y] = pd.to_numeric(tmp[y], errors="coerce")
+                tmp = tmp.dropna()
+                for label, grp in tmp.groupby(x):
+                    groups.append(grp[y].to_numpy(dtype=float))
+                    labels.append(str(label))
+                if groups:
+                    ax.boxplot(groups, labels=labels, patch_artist=True)
+                    ax.set_xlabel(x)
+                    ax.set_ylabel(y)
+                    plt.xticks(rotation=25)
+                else:
+                    arr = pd.to_numeric(df[y], errors="coerce").dropna().to_numpy(dtype=float)
+                    ax.boxplot(arr, patch_artist=True)
+                    ax.set_ylabel(y)
+            else:
+                arr = pd.to_numeric(df[y], errors="coerce").dropna().to_numpy(dtype=float)
+                ax.boxplot(arr, patch_artist=True)
+                ax.set_ylabel(y)
+
+        elif chart_type == "line":
+            if x and x != y:
+                tmp = df[[x, y]].copy()
+                tmp[y] = pd.to_numeric(tmp[y], errors="coerce")
+                tmp = tmp.dropna().head(100)
+                ax.plot(tmp[x].astype(str), tmp[y].to_numpy(), marker="o", color="#34d399")
+                ax.set_xlabel(x)
+                ax.set_ylabel(y)
+                plt.xticks(rotation=35, ha="right")
+            else:
+                arr = pd.to_numeric(df[y], errors="coerce").dropna().head(100).to_numpy()
+                ax.plot(range(len(arr)), arr, marker="o", color="#34d399")
+                ax.set_ylabel(y)
+
+        ax.set_title(title or f"{chart_type.title()} of {y}")
+        fig.tight_layout()
+        return fig
+    except Exception:
+        plt.close(fig)
+        return None
+
+# ==========================================================
+# 8. Step 3: Summarize Query Result into Natural Speech
+# ==========================================================
+def summarize_result(user_question, sql, df, np_stats, chart_type="none"):
     if df.empty:
         return "I checked the database, but no matching records were found for that question."
 
     records_preview = df.head(15).to_dict(orient="records")
+    stats_text = json.dumps(np_stats, default=str)
+
+    chart_note = ""
+    if chart_type and chart_type != "none":
+        chart_note = f"Also tell the user that the {chart_type} chart has been generated and displayed on screen."
+
     prompt = f"""
 You are "CA Assist", a friendly Chartered Accountant voice assistant.
 The user asked: "{user_question}"
 SQL executed: {sql}
 Query result (up to 15 rows): {json.dumps(records_preview, default=str)}
+NumPy computed statistics: {stats_text}
+
+{chart_note}
 
 Write a short, natural, conversational spoken answer in 1 to 3 sentences.
 - Speak like a real AI voice assistant (not a table dump).
-- Include the key numbers clearly (e.g., total sales, profit, loss, year, country).
-- Do not mention SQL or columns unless necessary.
-- Do not use markdown, bullets, or raw JSON.
+- Include the key numbers clearly (total sums, averages, min, max where helpful).
+- Do not mention SQL or raw JSON.
+- Do not use markdown, bullets, or code blocks.
 - If there are many rows, summarize the top insights.
 """
     summary = call_gemini(prompt)
     return summary.strip()
 
 # ==========================================================
-# 7. Text -> Speech Base64
+# 9. Text -> Speech Base64
 # ==========================================================
 def text_to_speech_b64(text):
     tts = gTTS(text=text, lang="en")
@@ -624,39 +772,187 @@ def text_to_speech_b64(text):
     return base64.b64encode(buf.read()).decode("utf-8")
 
 # ==========================================================
-# SESSION STATE
+# 10. Greeting Helper
 # ==========================================================
-defaults = {
-    "last_audio_id": None,
-    "answer_audio_b64": None,
-    "answer_text": "",
-    "answer_id": 0,
-    "question": "",
-    "sql": "",
-    "df": None,
-    "error": None,
-    "history": [],
-    "listen_state": "active"
-}
-for k, v in defaults.items():
-    if k not in st.session_state:
-        st.session_state[k] = v
+def build_greeting():
+    hour = datetime.datetime.now().hour
+    if hour < 12:
+        part = "Good morning"
+    elif hour < 18:
+        part = "Good afternoon"
+    else:
+        part = "Good evening"
+    return (
+        f"Hello! {part}. I am CA Assist, your Chartered Accountant voice assistant. "
+        "Ask me about sales, profit, loss, customers, or say 'show me a bar chart of top countries by sales'."
+    )
+
+# ==========================================================
+# SESSION STATE & CHAT MANAGEMENT
+# ==========================================================
+def create_new_chat():
+    greeting = build_greeting()
+    try:
+        greeting_audio = text_to_speech_b64(greeting)
+    except Exception:
+        greeting_audio = ""
+
+    chat_id = str(datetime.datetime.now().timestamp())
+    chat = {
+        "id": chat_id,
+        "title": "New CA Chat",
+        "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "messages": [
+            {"role": "assistant", "content": greeting}
+        ]
+    }
+    st.session_state.chats.insert(0, chat)
+    st.session_state.active_chat_id = chat_id
+    st.session_state.greeting_id = st.session_state.get("greeting_id", 0) + 1
+    st.session_state.greeting_audio_b64 = greeting_audio
+    st.session_state.question = ""
+    st.session_state.answer_text = ""
+    st.session_state.answer_audio_b64 = None
+    st.session_state.sql = ""
+    st.session_state.df = None
+    st.session_state.chart_type = "none"
+    st.session_state.x_col = ""
+    st.session_state.y_col = ""
+    st.session_state.chart_title = ""
+    st.session_state.error = None
+    st.session_state.last_audio_id = None
+
+if "chats" not in st.session_state:
+    st.session_state.chats = []
+if "active_chat_id" not in st.session_state:
+    st.session_state.active_chat_id = None
+if "last_audio_id" not in st.session_state:
+    st.session_state.last_audio_id = None
+if "answer_audio_b64" not in st.session_state:
+    st.session_state.answer_audio_b64 = None
+if "answer_text" not in st.session_state:
+    st.session_state.answer_text = ""
+if "answer_id" not in st.session_state:
+    st.session_state.answer_id = 0
+if "greeting_id" not in st.session_state:
+    st.session_state.greeting_id = 0
+if "greeting_audio_b64" not in st.session_state:
+    st.session_state.greeting_audio_b64 = ""
+if "question" not in st.session_state:
+    st.session_state.question = ""
+if "sql" not in st.session_state:
+    st.session_state.sql = ""
+if "df" not in st.session_state:
+    st.session_state.df = None
+if "chart_type" not in st.session_state:
+    st.session_state.chart_type = "none"
+if "x_col" not in st.session_state:
+    st.session_state.x_col = ""
+if "y_col" not in st.session_state:
+    st.session_state.y_col = ""
+if "chart_title" not in st.session_state:
+    st.session_state.chart_title = ""
+if "error" not in st.session_state:
+    st.session_state.error = None
+
+# First open: create initial chat with greeting
+if not st.session_state.chats:
+    create_new_chat()
+
+def get_active_chat():
+    for c in st.session_state.chats:
+        if c["id"] == st.session_state.active_chat_id:
+            return c
+    return st.session_state.chats[0]
 
 # ==========================================================
 # STREAMLIT UI
 # ==========================================================
-st.set_page_config(page_title="CA Voice Assistant", layout="centered")
-st.title("🎙️ CA Voice Assistant")
+st.set_page_config(page_title="CA Voice Assistant", layout="wide")
 
-result = mic_component(
-    answer_audio_b64=st.session_state.answer_audio_b64,
-    answer_id=st.session_state.answer_id,
-    answer_text=st.session_state.answer_text,
-    listen_state=st.session_state.listen_state,
-    key=COMPONENT_NAME,
-    default=None
-)
+# ---------- Top Bar: Title + New Chat Button (Top Right) ----------
+top_left, top_right = st.columns([6, 1.4])
+with top_left:
+    st.markdown(
+        """
+        <div style="display:flex;align-items:center;gap:10px;padding-top:6px;">
+            <span style="font-size:30px;">✨</span>
+            <span style="font-size:30px;font-family:Georgia,serif;color:#e5e7eb;">Evening thoughts — CA Assist</span>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+with top_right:
+    if st.button("➕ New Chat", use_container_width=True):
+        create_new_chat()
+        st.rerun()
 
+# ---------- Sidebar: Chat History ----------
+with st.sidebar:
+    st.markdown("## 🗂️ Chat History")
+    for chat in st.session_state.chats:
+        label = f"{chat['title']} ({chat['created_at'][-5:]})"
+        if chat["id"] == st.session_state.active_chat_id:
+            label = "🟢 " + label
+        if st.button(label, key=f"chat_{chat['id']}", use_container_width=True):
+            st.session_state.active_chat_id = chat["id"]
+            st.rerun()
+
+active_chat = get_active_chat()
+
+# ---------- Main Layout ----------
+left_col, right_col = st.columns([1.1, 1.6])
+
+with left_col:
+    st.markdown("### 🎙️ Voice Control")
+    result = mic_component(
+        answer_audio_b64=st.session_state.answer_audio_b64,
+        answer_id=st.session_state.answer_id,
+        answer_text=st.session_state.answer_text,
+        greeting_id=st.session_state.greeting_id,
+        greeting_audio_b64=st.session_state.greeting_audio_b64,
+        key=COMPONENT_NAME,
+        default=None
+    )
+
+    if st.session_state.error:
+        st.error(f"An error occurred: {st.session_state.error}")
+
+    if st.session_state.sql:
+        with st.expander("View Generated SQL"):
+            st.code(st.session_state.sql, language="sql")
+
+with right_col:
+    st.markdown("### 💬 Conversation")
+
+    # Show chat messages
+    for msg in active_chat["messages"]:
+        if msg["role"] == "user":
+            st.chat_message("user").write(msg["content"])
+        else:
+            st.chat_message("assistant", avatar="✨").write(msg["content"])
+
+    # Latest query table + chart
+    if st.session_state.df is not None:
+        st.markdown("### 📊 Query Result")
+        st.dataframe(st.session_state.df, use_container_width=True)
+
+        if st.session_state.chart_type and st.session_state.chart_type != "none":
+            fig = generate_chart(
+                st.session_state.df,
+                st.session_state.chart_type,
+                st.session_state.x_col,
+                st.session_state.y_col,
+                st.session_state.chart_title
+            )
+            if fig is not None:
+                st.markdown(f"### 📈 {st.session_state.chart_title or 'Chart'}")
+                st.pyplot(fig)
+                plt.close(fig)
+            else:
+                st.warning("Could not generate the requested chart from this result.")
+
+# ---------- Handle incoming voice result ----------
 if result and result.get("id") != st.session_state.last_audio_id:
     st.session_state.last_audio_id = result["id"]
     st.session_state.error = None
@@ -671,33 +967,52 @@ if result and result.get("id") != st.session_state.last_audio_id:
 
         st.session_state.question = question
 
-        routed = route_and_generate_sql(question, st.session_state.history)
+        history_for_llm = [
+            {"role": m["role"], "content": m["content"]}
+            for m in active_chat["messages"]
+        ]
+
+        routed = route_and_generate_sql(question, history_for_llm)
         intent = routed.get("intent", "chat")
         reply = routed.get("reply", "")
         sql = routed.get("sql", "")
+        chart_type = routed.get("chart_type", "none")
+        x_col = routed.get("x_col", "")
+        y_col = routed.get("y_col", "")
+        chart_title = routed.get("chart_title", "")
 
         stop_words = ["stop", "pause", "cancel", "quit", "exit", "bye", "shut up", "stop listening"]
+
         if intent == "stop" or any(w == question.lower().strip().strip(".!?") for w in stop_words):
             answer_text = reply or "Okay, I have stopped. Tap the microphone whenever you need me."
-            st.session_state.listen_state = "paused"
             st.session_state.sql = ""
             st.session_state.df = None
+            st.session_state.chart_type = "none"
 
-        elif intent == "sql" and sql:
-            st.session_state.listen_state = "active"
+        elif intent in ("sql", "chart") and sql:
             df, final_sql, old_err = execute_with_retry(question, sql)
-            answer_text = summarize_result(question, final_sql, df)
+            np_stats = numpy_stats_summary(df)
+            answer_text = summarize_result(question, final_sql, df, np_stats, chart_type)
             st.session_state.sql = final_sql
             st.session_state.df = df
+            st.session_state.chart_type = chart_type
+            st.session_state.x_col = x_col
+            st.session_state.y_col = y_col
+            st.session_state.chart_title = chart_title
 
         else:
-            st.session_state.listen_state = "active"
-            answer_text = reply or "Hello! I am your CA voice assistant. You can ask me about sales, profit, loss, or customers."
+            answer_text = reply or "Hello! I am your CA voice assistant. You can ask me about sales, profit, loss, or request a chart."
             st.session_state.sql = ""
             st.session_state.df = None
+            st.session_state.chart_type = "none"
 
-        st.session_state.history.append({"role": "user", "content": question})
-        st.session_state.history.append({"role": "assistant", "content": answer_text})
+        # Append to active chat history
+        active_chat["messages"].append({"role": "user", "content": question})
+        active_chat["messages"].append({"role": "assistant", "content": answer_text})
+
+        # Update chat title from first user question
+        if active_chat["title"] == "New CA Chat" and question:
+            active_chat["title"] = question[:30] + ("..." if len(question) > 30 else "")
 
         audio_b64 = text_to_speech_b64(answer_text)
 
@@ -710,31 +1025,3 @@ if result and result.get("id") != st.session_state.last_audio_id:
     except Exception as e:
         st.session_state.error = str(e)
         st.rerun()
-
-# ---------- Display conversation & results ----------
-if st.session_state.error:
-    st.error(f"An error occurred: {st.session_state.error}")
-
-if st.session_state.question:
-    st.markdown("### 🗣️ You asked:")
-    st.info(st.session_state.question)
-
-if st.session_state.answer_text:
-    st.markdown("### 🔊 Assistant Answer:")
-    st.success(st.session_state.answer_text)
-
-if st.session_state.sql:
-    with st.expander("View Generated SQL"):
-        st.code(st.session_state.sql, language="sql")
-
-if st.session_state.df is not None:
-    st.markdown("### 📊 Query Result")
-    st.dataframe(st.session_state.df)
-
-if st.session_state.history:
-    with st.expander("Conversation History"):
-        for msg in st.session_state.history[-10:]:
-            if msg["role"] == "user":
-                st.markdown(f"**You:** {msg['content']}")
-            else:
-                st.markdown(f"**CA Assist:** {msg['content']}")
