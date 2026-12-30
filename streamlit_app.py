@@ -999,6 +999,11 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
+GREETING_VERSION = "v2_short_hello"
+if st.session_state.get("greeting_version") != GREETING_VERSION:
+    st.session_state.chats = []
+    st.session_state.greeting_version = GREETING_VERSION
+
 if not st.session_state.chats:
     create_new_chat()
 
