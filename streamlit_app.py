@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. GEMINI-STYLE BOTTOM INPUT BAR + MIC COMPONENT
+# 1. BOTTOM INPUT BAR + MIC COMPONENT (NO + BUTTON)
 # ==========================================================
-MIC_NAME = "mic_gemini_v11"
+MIC_NAME = "mic_gemini_v12"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -70,7 +70,7 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
     background: #ffffff;
     border: 1px solid #d8dbe2;
     border-radius: 999px;
-    padding: 6px 10px 6px 14px;
+    padding: 6px 10px 6px 18px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
     gap: 8px;
     box-sizing: border-box;
@@ -87,7 +87,7 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
   .dock.processing {
     border-color: #f59e0b;
   }
-  .plus-btn, .icon-btn {
+  .icon-btn {
     width: 36px;
     height: 36px;
     border-radius: 50%;
@@ -102,7 +102,7 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
     flex-shrink: 0;
     transition: background 0.15s, color 0.15s, transform 0.12s;
   }
-  .plus-btn:hover, .icon-btn:hover {
+  .icon-btn:hover {
     background: #f1f3f4;
     color: #111827;
   }
@@ -170,13 +170,6 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 <body>
   <div class="dock-wrap">
     <div class="dock" id="dock">
-      <button class="plus-btn" id="plusBtn" title="New chat" type="button">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-      </button>
-
       <input id="textInput" type="text" placeholder="Ask CA Assist" autocomplete="off" />
 
       <span class="mode-pill">Auto
@@ -216,7 +209,6 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
   let lastStateToken = null;
 
   const dock = document.getElementById("dock");
-  const plusBtn = document.getElementById("plusBtn");
   const textInput = document.getElementById("textInput");
   const sendBtn = document.getElementById("sendBtn");
   const micBtn = document.getElementById("micBtn");
@@ -276,14 +268,6 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
       sendBtn.classList.remove("visible");
     }
   }
-
-  plusBtn.addEventListener("click", () => {
-    if (mode !== "idle") return;
-    sendMessage("streamlit:setComponentValue", {
-      value: { id: Date.now(), new_chat: true },
-      dataType: "json"
-    });
-  });
 
   textInput.addEventListener("input", updateSendVisibility);
 
@@ -441,7 +425,7 @@ mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 # ==========================================================
 # 2. HIDDEN AUDIO PLAYER COMPONENT
 # ==========================================================
-AUDIO_NAME = "audio_auto_v11"
+AUDIO_NAME = "audio_auto_v12"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -978,7 +962,7 @@ def create_new_chat():
     st.session_state.y_col = ""
     st.session_state.chart_title = ""
     st.session_state.error = None
-    st.session_state.last_audio_id = None
+    # NOTE: do NOT reset last_audio_id here to prevent rerun loops
 
 
 for key, default in {
@@ -995,13 +979,18 @@ for key, default in {
     "y_col": "",
     "chart_title": "",
     "error": None,
+    "renaming_chat_id": None,
+    "greeting_version": None,
 }.items():
     if key not in st.session_state:
         st.session_state[key] = default
 
-GREETING_VERSION = "v2_short_hello"
+# Force refresh old chat sessions when greeting changed
+GREETING_VERSION = "v3_short_hello_clean"
 if st.session_state.get("greeting_version") != GREETING_VERSION:
     st.session_state.chats = []
+    st.session_state.active_chat_id = None
+    st.session_state.renaming_chat_id = None
     st.session_state.greeting_version = GREETING_VERSION
 
 if not st.session_state.chats:
@@ -1018,24 +1007,65 @@ def get_active_chat():
 active_chat = get_active_chat()
 
 # ==========================================================
-# 5. SIDEBAR
+# 5. SIDEBAR: NEW CHAT + RENAMEABLE CHAT HISTORY
 # ==========================================================
 with st.sidebar:
     st.markdown("### CA Assist")
 
-    if st.button("＋ New", use_container_width=True, key="new_chat_sidebar"):
+    if st.button("＋ New Chat", use_container_width=True, key="new_chat_sidebar"):
         create_new_chat()
         st.rerun()
 
-    st.markdown("#### 🗂️ Chat History")
-    for chat in st.session_state.chats:
-        label = f"{chat['title']} ({chat['created_at'][-5:]})"
-        if chat["id"] == st.session_state.active_chat_id:
-            label = "🟢 " + label
-        if st.button(label, key=f"chat_{chat['id']}", use_container_width=True):
-            st.session_state.active_chat_id = chat["id"]
-            st.session_state.answer_id += 1
+    st.markdown("#### Chat History")
+
+    # Rename active chat quickly at top
+    with st.expander("Rename current chat"):
+        current_title = st.text_input(
+            "Chat name",
+            value=active_chat["title"],
+            key=f"rename_current_{active_chat['id']}"
+        )
+        if st.button("Save name", key="save_current_title", use_container_width=True):
+            if current_title.strip():
+                active_chat["title"] = current_title.strip()
             st.rerun()
+
+    for chat in st.session_state.chats:
+        cid = chat["id"]
+
+        if st.session_state.get("renaming_chat_id") == cid:
+            new_name = st.text_input(
+                "New name",
+                value=chat["title"],
+                key=f"rename_box_{cid}"
+            )
+            c_save, c_cancel = st.columns(2)
+            with c_save:
+                if st.button("Save", key=f"save_name_{cid}", use_container_width=True):
+                    if new_name.strip():
+                        chat["title"] = new_name.strip()
+                    st.session_state.renaming_chat_id = None
+                    st.rerun()
+            with c_cancel:
+                if st.button("Cancel", key=f"cancel_name_{cid}", use_container_width=True):
+                    st.session_state.renaming_chat_id = None
+                    st.rerun()
+        else:
+            col_chat, col_edit = st.columns([5.2, 1])
+            label = f"{chat['title']}"
+            if cid == st.session_state.active_chat_id:
+                label = "🟢 " + label
+
+            with col_chat:
+                if st.button(label, key=f"chat_{cid}", use_container_width=True):
+                    st.session_state.active_chat_id = cid
+                    st.session_state.answer_id += 1
+                    st.rerun()
+
+            with col_edit:
+                if st.button("✏️", key=f"edit_name_{cid}", use_container_width=True):
+                    st.session_state.renaming_chat_id = cid
+                    st.rerun()
 
 # ==========================================================
 # 6. STYLING + VISIBLE HEADER
@@ -1169,11 +1199,10 @@ if st.session_state.question:
             )
             st.success("Correction saved! CA Assist will learn from it in future prompts.")
 
-# Spacer so bottom dock does not cover last lines
 st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
 
 # ==========================================================
-# 10. BOTTOM DOCK (Gemini Style, Full Width)
+# 10. BOTTOM DOCK (Gemini Style, Full Width, No + Button)
 # ==========================================================
 dock_container = st.container(key="dock_container")
 with dock_container:
@@ -1193,11 +1222,6 @@ if result and result.get("id") != st.session_state.last_audio_id:
     st.session_state.error = None
 
     try:
-        # Handle + New button inside bottom dock
-        if result.get("new_chat"):
-            create_new_chat()
-            st.rerun()
-
         if result.get("mime") == "text" and result.get("text"):
             question = result["text"].strip()
         elif result.get("audio_base64"):
@@ -1254,8 +1278,9 @@ if result and result.get("id") != st.session_state.last_audio_id:
         active_chat["messages"].append({"role": "user", "content": question})
         active_chat["messages"].append({"role": "assistant", "content": answer_text, "is_new": True})
 
+        # Auto-title only if still default
         if active_chat["title"] == "New CA Chat" and question:
-            active_chat["title"] = question[:30] + ("..." if len(question) > 30 else "")
+            active_chat["title"] = question[:32] + ("..." if len(question) > 32 else "")
 
         audio_b64 = text_to_speech_b64(answer_text)
         st.session_state.pending_audio_b64 = audio_b64
