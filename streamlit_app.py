@@ -1015,12 +1015,11 @@ active_chat = get_active_chat()
 today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT + SIDEBAR CSS (EXPLICIT VISIBLE COLORS)
+# GLOBAL LAYOUT + SIDEBAR CSS
 # ==========================================================
 st.markdown(
     """
     <style>
-    /* Sidebar background + text visibility */
     section[data-testid="stSidebar"] {
         background-color: #f9fafb !important;
     }
@@ -1028,7 +1027,6 @@ st.markdown(
         color: #111827;
     }
 
-    /* Main content width so robot logo & bottom bar align */
     .block-container {
         max-width: 860px !important;
         padding-left: 1rem !important;
@@ -1036,7 +1034,6 @@ st.markdown(
         margin: 0 auto !important;
     }
 
-    /* Sticky bottom bar */
     .st-key-dock_container {
         position: sticky;
         bottom: 8px;
@@ -1080,7 +1077,7 @@ st.markdown(
         color: #111827 !important;
     }
 
-    /* Active chat row button (soft blue pill + bold blue text) */
+    /* Active chat row button */
     [class*="st-key-chatrow_active_"] button {
         background-color: #dbeafe !important;
         color: #1d4ed8 !important;
@@ -1094,23 +1091,25 @@ st.markdown(
         box-shadow: none !important;
     }
 
-    /* Three dots menu button */
+    /* Three dots + down arrow menu button */
     [data-testid="stSidebar"] [data-testid="stPopover"] button {
         background-color: transparent !important;
         color: #4b5563 !important;
         border: none !important;
         border-radius: 8px !important;
         padding: 6px 8px !important;
-        min-width: 32px !important;
+        min-width: 42px !important;
         box-shadow: none !important;
         justify-content: center !important;
+        font-size: 15px !important;
+        letter-spacing: 1px !important;
     }
     [data-testid="stSidebar"] [data-testid="stPopover"] button:hover {
         background-color: #e5e7eb !important;
         color: #111827 !important;
     }
 
-    /* Popover menu items (Rename / Pin / Delete) */
+    /* Popover menu items (Rename / Pin / Delete) - no emojis */
     [data-testid="stPopoverBody"] button {
         background-color: transparent !important;
         color: #111827 !important;
@@ -1131,16 +1130,15 @@ st.markdown(
 )
 
 # ==========================================================
-# 5. SIDEBAR: NEW CHAT + GROUPED LIST + 3-DOT MENU
+# 5. SIDEBAR: NEW CHAT + GROUPED LIST + MENU
 # ==========================================================
 with st.sidebar:
     new_btn_box = st.container(key="new_chat_box")
     with new_btn_box:
-        if st.button("⊕ New chat", use_container_width=True, key="new_chat_sidebar"):
+        if st.button("+ New chat", use_container_width=True, key="new_chat_sidebar"):
             create_new_chat()
             st.rerun()
 
-    # Group chats: Pinned, Today, Yesterday/Earlier
     pinned_chats = [c for c in st.session_state.chats if c.get("pinned")]
     unpinned_chats = [c for c in st.session_state.chats if not c.get("pinned")]
     today_chats = [c for c in unpinned_chats if c.get("date_key") == today_str]
@@ -1169,21 +1167,21 @@ with st.sidebar:
                     st.rerun()
             return
 
-        row_main, row_menu = st.columns([5.4, 1])
+        row_main, row_menu = st.columns([5.0, 1.4])
 
         with row_main:
             is_active = (cid == st.session_state.active_chat_id)
             key_name = f"chatrow_active_{cid}" if is_active else f"chatrow_inactive_{cid}"
             row_box = st.container(key=key_name)
             with row_box:
-                prefix = if chat.get("pinned") else ""
+                prefix = "[Pinned] " if chat.get("pinned") else ""
                 if st.button(f"{prefix}{chat['title']}", key=f"select_chat_{cid}", use_container_width=True):
                     st.session_state.active_chat_id = cid
                     st.session_state.answer_id += 1
                     st.rerun()
 
         with row_menu:
-            with st.popover("⋯", use_container_width=True):
+            with st.popover("⋯ ▾", use_container_width=True):
                 if st.button("Rename", key=f"menu_rename_{cid}", use_container_width=True):
                     st.session_state.renaming_chat_id = cid
                     st.rerun()
@@ -1249,7 +1247,7 @@ audio_component(
 )
 
 # ==========================================================
-# 8. CONVERSATION AREA (Aligned with Robot Logo)
+# 8. CONVERSATION AREA
 # ==========================================================
 if st.session_state.error:
     st.error(f"An error occurred: {st.session_state.error}")
@@ -1260,7 +1258,7 @@ for idx, msg in enumerate(active_chat["messages"]):
     if msg["role"] == "user":
         st.chat_message("user").write(msg["content"])
     else:
-        with st.chat_message("assistant", avatar="🤖"):
+        with st.chat_message("assistant"):
             if is_last and msg.get("is_new"):
                 st.write_stream(typewriter_stream(msg["content"], initial_delay=0.45))
                 msg["is_new"] = False
@@ -1272,7 +1270,7 @@ if st.session_state.sql:
         st.code(st.session_state.sql, language="sql")
 
 if st.session_state.df is not None:
-    st.markdown("### 📊 Query Result")
+    st.markdown("### Query Result")
     st.dataframe(st.session_state.df, use_container_width=True)
 
     if st.session_state.chart_type and st.session_state.chart_type != "none":
@@ -1284,7 +1282,7 @@ if st.session_state.df is not None:
             st.session_state.chart_title
         )
         if fig is not None:
-            st.markdown(f"### 📈 {st.session_state.chart_title or 'Chart'}")
+            st.markdown(f"### {st.session_state.chart_title or 'Chart'}")
             st.pyplot(fig)
             plt.close(fig)
         else:
@@ -1298,9 +1296,9 @@ if st.session_state.question:
     fb_col1, fb_col2 = st.columns(2)
 
     with fb_col1:
-        good = st.button("👍 Correct answer", key="fb_good")
+        good = st.button("Correct answer", key="fb_good")
     with fb_col2:
-        bad = st.button("👎 Needs improvement", key="fb_bad")
+        bad = st.button("Needs improvement", key="fb_bad")
 
     if good:
         save_feedback(
@@ -1327,7 +1325,7 @@ if st.session_state.question:
 st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
 
 # ==========================================================
-# 10. BOTTOM DOCK (Aligned 100% with conversation + robot logo)
+# 10. BOTTOM DOCK
 # ==========================================================
 dock_container = st.container(key="dock_container")
 with dock_container:
