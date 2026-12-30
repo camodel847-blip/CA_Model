@@ -36,7 +36,7 @@ DB_PATH = "ca_model.db"
 # ==========================================================
 # 1. GEMINI-STYLE BOTTOM INPUT BAR + MIC COMPONENT
 # ==========================================================
-MIC_NAME = "mic_gemini_v10"
+MIC_NAME = "mic_gemini_v11"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -277,6 +277,14 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
     }
   }
 
+  plusBtn.addEventListener("click", () => {
+    if (mode !== "idle") return;
+    sendMessage("streamlit:setComponentValue", {
+      value: { id: Date.now(), new_chat: true },
+      dataType: "json"
+    });
+  });
+
   textInput.addEventListener("input", updateSendVisibility);
 
   textInput.addEventListener("keydown", (e) => {
@@ -433,7 +441,7 @@ mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 # ==========================================================
 # 2. HIDDEN AUDIO PLAYER COMPONENT
 # ==========================================================
-AUDIO_NAME = "audio_auto_v10"
+AUDIO_NAME = "audio_auto_v11"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -936,10 +944,7 @@ def typewriter_stream(text, initial_delay=0.45):
 
 
 def build_greeting():
-    return (
-        "Hello! I am CA Assist, your Chartered Accountant voice assistant. "
-        "Ask me about sales, profit, loss, customers, or say 'show me a bar chart of top countries by sales'."
-    )
+    return "Hello! I am your Chartered Accountant AI assistant. How can I help you today?"
 
 
 # ==========================================================
@@ -1060,7 +1065,6 @@ st.markdown(
 st.markdown(
     """
     <div style="display:flex;align-items:center;gap:10px;padding-top:4px;margin-bottom:8px;">
-        <span style="font-size:30px;"></span>
         <span style="font-size:30px;font-family:Georgia,serif;font-weight:600;color:var(--text-color, #111827);">
             Evening thoughts — CA Assist
         </span>
@@ -1087,8 +1091,6 @@ audio_component(
 # ==========================================================
 # 8. CONVERSATION AREA
 # ==========================================================
-st.markdown()
-
 if st.session_state.error:
     st.error(f"An error occurred: {st.session_state.error}")
 
@@ -1186,6 +1188,11 @@ if result and result.get("id") != st.session_state.last_audio_id:
     st.session_state.error = None
 
     try:
+        # Handle + New button inside bottom dock
+        if result.get("new_chat"):
+            create_new_chat()
+            st.rerun()
+
         if result.get("mime") == "text" and result.get("text"):
             question = result["text"].strip()
         elif result.get("audio_base64"):
@@ -1234,7 +1241,7 @@ if result and result.get("id") != st.session_state.last_audio_id:
             st.session_state.chart_title = chart_title
 
         else:
-            answer_text = reply or "Hello! I am your CA voice assistant. You can ask me about sales, profit, loss, or request a chart."
+            answer_text = reply or "Hello! I am your Chartered Accountant AI assistant. How can I help you today?"
             st.session_state.sql = ""
             st.session_state.df = None
             st.session_state.chart_type = "none"
