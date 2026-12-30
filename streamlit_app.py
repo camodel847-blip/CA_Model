@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. BOTTOM INPUT BAR + MIC COMPONENT (v18)
+# 1. BOTTOM INPUT BAR + MIC COMPONENT (v19)
 # ==========================================================
-MIC_NAME = "mic_gemini_v18"
+MIC_NAME = "mic_gemini_v19"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -423,9 +423,9 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
 # ==========================================================
-# 2. HIDDEN AUDIO PLAYER COMPONENT (v18)
+# 2. HIDDEN AUDIO PLAYER COMPONENT (v19)
 # ==========================================================
-AUDIO_NAME = "audio_auto_v18"
+AUDIO_NAME = "audio_auto_v19"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -987,7 +987,7 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
-GREETING_VERSION = "v9_three_dots_arrow_removed"
+GREETING_VERSION = "v10_unified_pill_row"
 if st.session_state.get("greeting_version") != GREETING_VERSION:
     st.session_state.chats = []
     st.session_state.active_chat_id = None
@@ -1015,17 +1015,13 @@ active_chat = get_active_chat()
 today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT + SIDEBAR + POPOVER CSS
-# HIDE ALL ARROWS (SVG + MATERIAL ICON), SHOW ONLY 3 DOTS
+# GLOBAL LAYOUT + UNIFIED PILL ROW CSS
 # ==========================================================
 st.markdown(
     """
     <style>
     section[data-testid="stSidebar"] {
         background-color: #f9fafb !important;
-    }
-    section[data-testid="stSidebar"] * {
-        color: #111827;
     }
 
     .block-container {
@@ -1060,112 +1056,112 @@ st.markdown(
         border-color: #d1d5db !important;
     }
 
-    /* Inactive chat row button */
-    [class*="st-key-chatrow_inactive_"] button {
+    /* UNIFIED ROW CONTAINER (like screenshot 2) */
+    [class*="st-key-chatrow_active_"] {
+        background-color: #e8f0fe !important;
+        border-radius: 10px !important;
+        padding: 2px 8px 2px 6px !important;
+        margin-bottom: 2px !important;
+    }
+    [class*="st-key-chatrow_inactive_"] {
         background-color: transparent !important;
-        color: #374151 !important;
-        border: none !important;
         border-radius: 10px !important;
-        font-weight: 400 !important;
-        font-size: 14px !important;
-        text-align: left !important;
-        justify-content: flex-start !important;
-        padding: 8px 10px !important;
-        box-shadow: none !important;
+        padding: 2px 8px 2px 6px !important;
+        margin-bottom: 2px !important;
     }
-    [class*="st-key-chatrow_inactive_"] button:hover {
+    [class*="st-key-chatrow_inactive_"]:hover {
         background-color: #eceef2 !important;
-        color: #111827 !important;
     }
 
-    /* Active chat row button */
-    [class*="st-key-chatrow_active_"] button {
-        background-color: #dbeafe !important;
-        color: #1d4ed8 !important;
+    /* Remove gaps between title column and dots column */
+    [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] {
+        gap: 0px !important;
+        align-items: center !important;
+        flex-wrap: nowrap !important;
+    }
+
+    /* Make inner title & dots buttons transparent inside the unified row */
+    [class*="st-key-chatrow_"] button {
+        background-color: transparent !important;
         border: none !important;
-        border-radius: 10px !important;
-        font-weight: 600 !important;
-        font-size: 14px !important;
-        text-align: left !important;
-        justify-content: flex-start !important;
-        padding: 8px 10px !important;
         box-shadow: none !important;
     }
 
-    /* FORCE HIDE ALL BUILT-IN POPOVER ARROW ICONS (Material icon AND SVG) */
-    div[data-testid="stPopover"] button > *:not([data-testid="stMarkdownContainer"]),
+    /* Title button text */
+    [class*="st-key-chatrow_"] button p {
+        font-size: 14px !important;
+        margin: 0 !important;
+        line-height: 1.3 !important;
+    }
+    [class*="st-key-chatrow_active_"] button p {
+        color: #1a73e8 !important;
+        font-weight: 500 !important;
+    }
+    [class*="st-key-chatrow_inactive_"] button p {
+        color: #202124 !important;
+        font-weight: 400 !important;
+    }
+
+    /* HIDE ONLY THE BUILT-IN POPOVER ARROW (Material icon + svg) */
     div[data-testid="stPopover"] button svg,
     div[data-testid="stPopover"] button [data-testid="stIconMaterial"],
-    div[data-testid="stPopover"] button span[translate="no"],
-    div[data-testid="stPopover"] button i {
+    div[data-testid="stPopover"] button span[data-testid="stIconMaterial"] {
         display: none !important;
-        width: 0 !important;
-        height: 0 !important;
-        margin: 0 !important;
-        padding: 0 !important;
     }
 
-    /* Three dots trigger button: wide enough for all 3 dots */
-    div[data-testid="stPopover"] > button {
+    /* Popover button inside chat row: compact 3 dots, no border */
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button {
         background-color: transparent !important;
-        color: #4b5563 !important;
         border: none !important;
-        border-radius: 8px !important;
-        padding: 4px 8px !important;
-        min-width: 42px !important;
-        width: auto !important;
-        height: 32px !important;
         box-shadow: none !important;
+        padding: 4px 2px !important;
+        min-width: 28px !important;
+        width: 28px !important;
+        height: 28px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        gap: 0 !important;
         overflow: visible !important;
     }
-    div[data-testid="stPopover"] > button:hover {
-        background-color: #e5e7eb !important;
-        color: #111827 !important;
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button:hover {
+        background-color: rgba(0, 0, 0, 0.06) !important;
+        border-radius: 6px !important;
     }
-    div[data-testid="stPopover"] > button [data-testid="stMarkdownContainer"] p {
-        font-size: 20px !important;
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button p {
+        font-size: 12px !important;
         font-weight: 700 !important;
+        color: #5f6368 !important;
+        letter-spacing: 0.5px !important;
         line-height: 1 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        color: #4b5563 !important;
-        letter-spacing: 1px !important;
         white-space: nowrap !important;
     }
 
-    /* Popover dropdown box: compact, tight */
+    /* Popover dropdown body: compact, tight, left-aligned */
     div[data-baseweb="popover"] div[data-testid="stPopoverBody"],
     div[data-testid="stPopoverBody"] {
         padding: 4px !important;
-        min-width: 120px !important;
+        min-width: 110px !important;
         border-radius: 10px !important;
+        background: #ffffff !important;
     }
     div[data-baseweb="popover"] div[data-testid="stVerticalBlock"],
     div[data-testid="stPopoverBody"] div[data-testid="stVerticalBlock"] {
         gap: 0px !important;
         row-gap: 0px !important;
-        column-gap: 0px !important;
         padding: 0 !important;
         margin: 0 !important;
     }
-
-    /* Rename / Pin / Delete options: compact, left-aligned */
     div[data-baseweb="popover"] button,
     div[data-testid="stPopoverBody"] button {
         background-color: transparent !important;
-        color: #111827 !important;
+        color: #202124 !important;
         border: none !important;
         border-radius: 6px !important;
         justify-content: flex-start !important;
-        align-items: center !important;
         text-align: left !important;
-        font-weight: 500 !important;
+        font-weight: 400 !important;
         font-size: 13px !important;
-        padding: 4px 10px !important;
+        padding: 5px 10px !important;
         min-height: 28px !important;
         height: 28px !important;
         width: 100% !important;
@@ -1174,22 +1170,13 @@ st.markdown(
     }
     div[data-baseweb="popover"] button:hover,
     div[data-testid="stPopoverBody"] button:hover {
-        background-color: #f3f4f6 !important;
+        background-color: #f1f3f4 !important;
     }
     div[data-baseweb="popover"] button p,
     div[data-testid="stPopoverBody"] button p {
+        color: #202124 !important;
         text-align: left !important;
         font-size: 13px !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        line-height: 1.2 !important;
-    }
-    div[data-baseweb="popover"] button div[data-testid="stMarkdownContainer"],
-    div[data-testid="stPopoverBody"] button div[data-testid="stMarkdownContainer"] {
-        width: 100% !important;
-        display: flex !important;
-        justify-content: flex-start !important;
-        text-align: left !important;
         margin: 0 !important;
         padding: 0 !important;
     }
@@ -1199,7 +1186,7 @@ st.markdown(
 )
 
 # ==========================================================
-# 5. SIDEBAR: NEW CHAT + GROUPED LIST + 3-DOT MENU
+# 5. SIDEBAR: NEW CHAT + UNIFIED ROWS + 3-DOT MENU
 # ==========================================================
 with st.sidebar:
     new_btn_box = st.container(key="new_chat_box")
@@ -1236,41 +1223,43 @@ with st.sidebar:
                     st.rerun()
             return
 
-        row_main, row_menu = st.columns([5.0, 1.2])
+        is_active = (cid == st.session_state.active_chat_id)
+        row_key = f"chatrow_active_{cid}" if is_active else f"chatrow_inactive_{cid}"
 
-        with row_main:
-            is_active = (cid == st.session_state.active_chat_id)
-            key_name = f"chatrow_active_{cid}" if is_active else f"chatrow_inactive_{cid}"
-            row_box = st.container(key=key_name)
-            with row_box:
+        # ONE unified container for the entire row (title + 3 dots)
+        row_box = st.container(key=row_key)
+        with row_box:
+            row_main, row_menu = st.columns([5.3, 0.7], vertical_alignment="center")
+
+            with row_main:
                 prefix = "[Pinned] " if chat.get("pinned") else ""
                 if st.button(f"{prefix}{chat['title']}", key=f"select_chat_{cid}", use_container_width=True):
                     st.session_state.active_chat_id = cid
                     st.session_state.answer_id += 1
                     st.rerun()
 
-        with row_menu:
-            # Three bullets, guaranteed all 3 show and arrow hidden by CSS
-            with st.popover("•••", use_container_width=True):
-                if st.button("Rename", key=f"menu_rename_{cid}", use_container_width=True):
-                    st.session_state.renaming_chat_id = cid
-                    st.rerun()
+            with row_menu:
+                # Only 3 dots, arrow hidden by CSS
+                with st.popover("•••"):
+                    if st.button("Rename", key=f"menu_rename_{cid}", use_container_width=True):
+                        st.session_state.renaming_chat_id = cid
+                        st.rerun()
 
-                pin_label = "Unpin" if chat.get("pinned") else "Pin"
-                if st.button(pin_label, key=f"menu_pin_{cid}", use_container_width=True):
-                    chat["pinned"] = not chat.get("pinned", False)
-                    st.rerun()
+                    pin_label = "Unpin" if chat.get("pinned") else "Pin"
+                    if st.button(pin_label, key=f"menu_pin_{cid}", use_container_width=True):
+                        chat["pinned"] = not chat.get("pinned", False)
+                        st.rerun()
 
-                if st.button("Delete", key=f"menu_delete_{cid}", use_container_width=True):
-                    st.session_state.chats = [
-                        c for c in st.session_state.chats if c["id"] != cid
-                    ]
-                    if not st.session_state.chats:
-                        create_new_chat()
-                    elif st.session_state.active_chat_id == cid:
-                        st.session_state.active_chat_id = st.session_state.chats[0]["id"]
-                    st.session_state.answer_id += 1
-                    st.rerun()
+                    if st.button("Delete", key=f"menu_delete_{cid}", use_container_width=True):
+                        st.session_state.chats = [
+                            c for c in st.session_state.chats if c["id"] != cid
+                        ]
+                        if not st.session_state.chats:
+                            create_new_chat()
+                        elif st.session_state.active_chat_id == cid:
+                            st.session_state.active_chat_id = st.session_state.chats[0]["id"]
+                        st.session_state.answer_id += 1
+                        st.rerun()
 
     if pinned_chats:
         st.markdown("<div style='font-size:12px;color:#6b7280;font-weight:600;margin:10px 0 4px 0;'>Pinned</div>", unsafe_allow_html=True)
