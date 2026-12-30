@@ -636,7 +636,6 @@ def generate_chart(df, chart_type, x_col, y_col, title):
     df = df.copy()
     numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
 
-    # Resolve y_col
     if y_col and y_col in df.columns:
         y = y_col
     elif numeric_cols:
@@ -644,7 +643,6 @@ def generate_chart(df, chart_type, x_col, y_col, title):
     else:
         return None
 
-    # Resolve x_col
     if x_col and x_col in df.columns:
         x = x_col
     else:
@@ -694,7 +692,10 @@ def generate_chart(df, chart_type, x_col, y_col, title):
                     groups.append(grp[y].to_numpy(dtype=float))
                     labels.append(str(label))
                 if groups:
-                    ax.boxplot(groups, labels=labels, patch_artist=True)
+                    try:
+                        ax.boxplot(groups, tick_labels=labels, patch_artist=True)
+                    except TypeError:
+                        ax.boxplot(groups, labels=labels, patch_artist=True)
                     ax.set_xlabel(x)
                     ax.set_ylabel(y)
                     plt.xticks(rotation=25)
@@ -822,6 +823,7 @@ def create_new_chat():
     st.session_state.error = None
     st.session_state.last_audio_id = None
 
+
 if "chats" not in st.session_state:
     st.session_state.chats = []
 if "active_chat_id" not in st.session_state:
@@ -859,13 +861,15 @@ if "error" not in st.session_state:
 if not st.session_state.chats:
     create_new_chat()
 
+
 def get_active_chat():
-active_chat = get_active_chat()
     for c in st.session_state.chats:
         if c["id"] == st.session_state.active_chat_id:
             return c
     return st.session_state.chats[0]
 
+
+# Get the currently active chat safely
 active_chat = get_active_chat()
 
 # ==========================================================
@@ -873,7 +877,29 @@ active_chat = get_active_chat()
 # ==========================================================
 st.set_page_config(page_title="CA Voice Assistant", layout="wide")
 
-# ---------- Top Bar: Title + New Chat Button (Top Right) ----------
+# Optional styling: make sidebar New / chat buttons look clean like Claude
+st.markdown(
+    """
+    <style>
+    section[data-testid="stSidebar"] button[kind="secondary"] {
+        background-color: #26272b !important;
+        color: #f3f4f6 !important;
+        border: 1px solid #373a40 !important;
+        border-radius: 10px !important;
+        text-align: left !important;
+        justify-content: flex-start !important;
+        font-weight: 500 !important;
+        padding: 8px 12px !important;
+    }
+    section[data-testid="stSidebar"] button[kind="secondary"]:hover {
+        background-color: #34363c !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True
+)
+
+# ---------- Top Bar: Title Only ----------
 st.markdown(
     """
     <div style="display:flex;align-items:center;gap:10px;padding-top:6px;">
@@ -884,7 +910,7 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# ---------- Sidebar: Chat History ----------
+# ---------- Sidebar: Header + New Button + Chat History ----------
 with st.sidebar:
     st.markdown("### ✨ CA Assist")
 
@@ -926,14 +952,12 @@ with left_col:
 with right_col:
     st.markdown("### 💬 Conversation")
 
-    # Show chat messages
     for msg in active_chat["messages"]:
         if msg["role"] == "user":
             st.chat_message("user").write(msg["content"])
         else:
             st.chat_message("assistant", avatar="✨").write(msg["content"])
 
-    # Latest query table + chart
     if st.session_state.df is not None:
         st.markdown("### 📊 Query Result")
         st.dataframe(st.session_state.df, use_container_width=True)
@@ -1007,11 +1031,9 @@ if result and result.get("id") != st.session_state.last_audio_id:
             st.session_state.df = None
             st.session_state.chart_type = "none"
 
-        # Append to active chat history
         active_chat["messages"].append({"role": "user", "content": question})
         active_chat["messages"].append({"role": "assistant", "content": answer_text})
 
-        # Update chat title from first user question
         if active_chat["title"] == "New CA Chat" and question:
             active_chat["title"] = question[:30] + ("..." if len(question) > 30 else "")
 
