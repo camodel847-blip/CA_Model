@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. BOTTOM INPUT BAR + MIC COMPONENT
+# 1. BOTTOM INPUT BAR + MIC COMPONENT (v16)
 # ==========================================================
-MIC_NAME = "mic_gemini_v15"
+MIC_NAME = "mic_gemini_v16"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -423,9 +423,9 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
 # ==========================================================
-# 2. HIDDEN AUDIO PLAYER COMPONENT
+# 2. HIDDEN AUDIO PLAYER COMPONENT (v16)
 # ==========================================================
-AUDIO_NAME = "audio_auto_v15"
+AUDIO_NAME = "audio_auto_v16"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -987,7 +987,7 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
-GREETING_VERSION = "v6_clean_popover_menu"
+GREETING_VERSION = "v7_no_arrow_compact_menu"
 if st.session_state.get("greeting_version") != GREETING_VERSION:
     st.session_state.chats = []
     st.session_state.active_chat_id = None
@@ -1015,7 +1015,7 @@ active_chat = get_active_chat()
 today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT + SIDEBAR + POPOVER CSS
+# GLOBAL LAYOUT + SIDEBAR + POPOVER CSS (ARROW HIDDEN)
 # ==========================================================
 st.markdown(
     """
@@ -1091,39 +1091,72 @@ st.markdown(
         box-shadow: none !important;
     }
 
-    /* Three dots trigger button */
-    [data-testid="stSidebar"] [data-testid="stPopover"] button {
+    /* HIDE Streamlit's built-in down arrow on popover button */
+    div[data-testid="stPopover"] > button svg,
+    div[data-testid="stPopover"] button svg,
+    div[data-testid="stPopover"] button [data-testid="stIconMaterial"],
+    div[data-testid="stPopover"] button::after {
+        display: none !important;
+        content: none !important;
+    }
+
+    /* Three dots trigger button (only ⋯ visible, no arrow) */
+    div[data-testid="stPopover"] > button {
         background-color: transparent !important;
         color: #4b5563 !important;
         border: none !important;
         border-radius: 8px !important;
-        padding: 4px 6px !important;
-        min-width: 32px !important;
+        padding: 0 !important;
+        min-width: 30px !important;
+        width: 30px !important;
+        height: 30px !important;
         box-shadow: none !important;
+        display: flex !important;
+        align-items: center !important;
         justify-content: center !important;
-        font-size: 18px !important;
-        font-weight: 700 !important;
-        line-height: 1 !important;
+        gap: 0 !important;
     }
-    [data-testid="stSidebar"] [data-testid="stPopover"] button:hover {
+    div[data-testid="stPopover"] > button:hover {
         background-color: #e5e7eb !important;
         color: #111827 !important;
     }
-
-    /* Popover dropdown body: compact, no huge gaps */
-    [data-testid="stPopoverBody"] {
-        padding: 6px !important;
-        min-width: 130px !important;
-    }
-    [data-testid="stPopoverBody"] > div {
-        gap: 0 !important;
-    }
-    [data-testid="stPopoverBody"] [data-testid="stVerticalBlock"] {
-        gap: 2px !important;
+    div[data-testid="stPopover"] > button p {
+        font-size: 20px !important;
+        font-weight: 800 !important;
+        line-height: 1 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        color: #4b5563 !important;
+        letter-spacing: -1px !important;
     }
 
-    /* Popover menu items: left aligned, compact */
-    [data-testid="stPopoverBody"] button {
+    /* Popover dropdown box: compact, tight, no gaps */
+    div[data-baseweb="popover"] div[data-testid="stPopoverBody"],
+    div[data-testid="stPopoverBody"] {
+        padding: 4px !important;
+        min-width: 115px !important;
+        width: 115px !important;
+        border-radius: 10px !important;
+    }
+    div[data-baseweb="popover"] div[data-testid="stVerticalBlock"],
+    div[data-testid="stPopoverBody"] div[data-testid="stVerticalBlock"] {
+        gap: 0px !important;
+        row-gap: 0px !important;
+        column-gap: 0px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    div[data-baseweb="popover"] div[data-testid="stElementContainer"],
+    div[data-testid="stPopoverBody"] div[data-testid="stElementContainer"] {
+        margin: 0 !important;
+        padding: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+    }
+
+    /* Rename / Pin / Delete options: tight, left-aligned */
+    div[data-baseweb="popover"] button,
+    div[data-testid="stPopoverBody"] button {
         background-color: transparent !important;
         color: #111827 !important;
         border: none !important;
@@ -1132,25 +1165,34 @@ st.markdown(
         align-items: center !important;
         text-align: left !important;
         font-weight: 500 !important;
-        font-size: 13.5px !important;
-        padding: 4px 10px !important;
-        min-height: 30px !important;
-        height: 30px !important;
+        font-size: 13px !important;
+        padding: 4px 8px !important;
+        min-height: 28px !important;
+        height: 28px !important;
         width: 100% !important;
         margin: 0 !important;
         box-shadow: none !important;
     }
-    [data-testid="stPopoverBody"] button:hover {
+    div[data-baseweb="popover"] button:hover,
+    div[data-testid="stPopoverBody"] button:hover {
         background-color: #f3f4f6 !important;
     }
-    [data-testid="stPopoverBody"] button p,
-    [data-testid="stPopoverBody"] button div {
+    div[data-baseweb="popover"] button p,
+    div[data-testid="stPopoverBody"] button p {
         text-align: left !important;
-        justify-content: flex-start !important;
+        font-size: 13px !important;
         margin: 0 !important;
         padding: 0 !important;
-        width: 100% !important;
         line-height: 1.2 !important;
+    }
+    div[data-baseweb="popover"] button div[data-testid="stMarkdownContainer"],
+    div[data-testid="stPopoverBody"] button div[data-testid="stMarkdownContainer"] {
+        width: 100% !important;
+        display: flex !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        margin: 0 !important;
+        padding: 0 !important;
     }
     </style>
     """,
@@ -1195,7 +1237,7 @@ with st.sidebar:
                     st.rerun()
             return
 
-        row_main, row_menu = st.columns([5.2, 1.0])
+        row_main, row_menu = st.columns([5.3, 0.9])
 
         with row_main:
             is_active = (cid == st.session_state.active_chat_id)
@@ -1209,7 +1251,6 @@ with st.sidebar:
                     st.rerun()
 
         with row_menu:
-            # Only three dots, no arrow
             with st.popover("⋯", use_container_width=True):
                 if st.button("Rename", key=f"menu_rename_{cid}", use_container_width=True):
                     st.session_state.renaming_chat_id = cid
