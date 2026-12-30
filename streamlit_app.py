@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. BOTTOM INPUT BAR + MIC COMPONENT (v20)
+# 1. BOTTOM INPUT BAR + MIC COMPONENT (v21)
 # ==========================================================
-MIC_NAME = "mic_gemini_v20"
+MIC_NAME = "mic_gemini_v21"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -423,9 +423,9 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
 # ==========================================================
-# 2. HIDDEN AUDIO PLAYER COMPONENT (v20)
+# 2. HIDDEN AUDIO PLAYER COMPONENT (v21)
 # ==========================================================
-AUDIO_NAME = "audio_auto_v20"
+AUDIO_NAME = "audio_auto_v21"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -942,7 +942,7 @@ def create_new_chat():
         greeting_audio = ""
 
     now = datetime.datetime.now()
-    chat_id = str(now.timestamp())
+    chat_id = str(int(now.timestamp() * 1000))  # numeric key, no dots
     chat = {
         "id": chat_id,
         "title": "New chat",
@@ -982,9 +982,17 @@ for key, default in {
     "chart_title": "",
     "error": None,
     "renaming_chat_id": None,
+    "greeting_version": None,
 }.items():
     if key not in st.session_state:
         st.session_state[key] = default
+
+GREETING_VERSION = "v12_dots_fixed_280_sidebar"
+if st.session_state.get("greeting_version") != GREETING_VERSION:
+    st.session_state.chats = []
+    st.session_state.active_chat_id = None
+    st.session_state.renaming_chat_id = None
+    st.session_state.greeting_version = GREETING_VERSION
 
 if not st.session_state.chats:
     create_new_chat()
@@ -1007,30 +1015,28 @@ active_chat = get_active_chat()
 today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT + FIXED 270px SIDEBAR + REFERENCE STYLE CSS
+# GLOBAL LAYOUT + 280px SIDEBAR + UNIFIED PILL + 3-DOT CSS
 # ==========================================================
 st.markdown(
     """
     <style>
-    /* LOCK SIDEBAR TO 270px (like reference image) */
+    /* FIXED 280px SIDEBAR */
     section[data-testid="stSidebar"] {
-        width: 270px !important;
-        min-width: 270px !important;
-        max-width: 270px !important;
+        width: 280px !important;
+        min-width: 280px !important;
+        max-width: 280px !important;
         background-color: #f9fafb !important;
         border-right: 1px solid #e5e7eb !important;
     }
-    /* Hide sidebar resize drag handle */
     div[data-testid="stSidebarResizer"] {
         display: none !important;
     }
-    /* Compact sidebar padding */
     div[data-testid="stSidebarUserContent"] {
         padding: 1rem 0.75rem !important;
     }
 
     .block-container {
-        max-width: 860px !important;
+        max-width: 820px !important;
         padding-left: 1rem !important;
         padding-right: 1rem !important;
         margin: 0 auto !important;
@@ -1062,60 +1068,57 @@ st.markdown(
         border-color: #d1d5db !important;
     }
 
-    /* Unified chat row pill container */
+    /* Unified chat pill container */
     [class*="st-key-chatrow_active_"] {
         background-color: #dbeafe !important;
         border-radius: 10px !important;
-        padding: 2px 6px 2px 4px !important;
+        padding: 2px 4px 2px 2px !important;
         margin-bottom: 3px !important;
     }
     [class*="st-key-chatrow_inactive_"] {
         background-color: transparent !important;
         border-radius: 10px !important;
-        padding: 2px 6px 2px 4px !important;
+        padding: 2px 4px 2px 2px !important;
         margin-bottom: 3px !important;
     }
     [class*="st-key-chatrow_inactive_"]:hover {
         background-color: #eceef2 !important;
     }
 
-    /* Row layout: title fills left, dots fixed 30px right */
+    /* Row layout: no gap between title and dots */
     [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] {
         gap: 0px !important;
         align-items: center !important;
         flex-wrap: nowrap !important;
     }
-    [class*="st-key-chatrow_"] div[data-testid="column"]:first-child {
-        flex: 1 1 auto !important;
-        width: auto !important;
-        min-width: 0 !important;
-    }
-    [class*="st-key-chatrow_"] div[data-testid="column"]:last-child {
-        flex: 0 0 30px !important;
-        width: 30px !important;
-        min-width: 30px !important;
-        display: flex !important;
-        justify-content: flex-end !important;
-    }
 
-    /* Chat title button: LEFT ALIGNED, no border */
-    [class*="st-key-chatrow_"] button {
+    /* Title column */
+    [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:first-child {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        width: auto !important;
+    }
+    [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:first-child button {
         background-color: transparent !important;
         border: none !important;
         box-shadow: none !important;
-        justify-content: flex-start !important;
-        text-align: left !important;
-        padding: 6px 6px !important;
-        min-height: 34px !important;
-    }
-    [class*="st-key-chatrow_"] button div[data-testid="stMarkdownContainer"] {
+        padding: 5px 6px !important;
+        min-height: 32px !important;
+        width: 100% !important;
         display: flex !important;
         justify-content: flex-start !important;
+        align-items: center !important;
+        text-align: left !important;
+    }
+    [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:first-child button div[data-testid="stMarkdownContainer"] {
+        display: flex !important;
+        justify-content: flex-start !important;
+        align-items: center !important;
         text-align: left !important;
         width: 100% !important;
         overflow: hidden !important;
     }
-    [class*="st-key-chatrow_"] button p {
+    [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:first-child button p {
         text-align: left !important;
         margin: 0 !important;
         width: 100% !important;
@@ -1125,59 +1128,99 @@ st.markdown(
         font-size: 14px !important;
         line-height: 1.3 !important;
     }
-    [class*="st-key-chatrow_active_"] button p {
+    [class*="st-key-chatrow_active_"] div[data-testid="column"]:first-child button p {
         color: #2563eb !important;
         font-weight: 500 !important;
     }
-    [class*="st-key-chatrow_inactive_"] button p {
+    [class*="st-key-chatrow_inactive_"] div[data-testid="column"]:first-child button p {
         color: #1f2937 !important;
         font-weight: 400 !important;
     }
 
-    /* HIDE STREAMLIT BUILT-IN POPOVER ARROW (SVG + Material icon) */
-    div[data-testid="stPopover"] button svg,
-    div[data-testid="stPopover"] button [data-testid="stIconMaterial"],
-    div[data-testid="stPopover"] button span[data-testid="stIconMaterial"],
-    div[data-testid="stPopover"] button .material-symbols-rounded {
-        display: none !important;
-        width: 0 !important;
-        height: 0 !important;
-        overflow: hidden !important;
+    /* Menu column: fixed 40px wide so dots fit */
+    [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:last-child {
+        flex: 0 0 40px !important;
+        width: 40px !important;
+        min-width: 40px !important;
+        max-width: 40px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
     }
 
-    /* Three dots trigger: compact, shows all 3 dots */
-    [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button {
+    /* Hide ONLY the popover built-in arrow icon */
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button svg,
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button [data-testid="stIconMaterial"],
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button span[data-testid="stIconMaterial"],
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button .material-symbols-rounded,
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button i,
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button::after,
+    [class*="st-key-chatrow_"] button[data-testid="stPopoverButton"]::after {
+        display: none !important;
+        content: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Popover button: wide enough for all 3 dots */
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"],
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] > div {
+        width: 36px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button,
+    [class*="st-key-chatrow_"] button[data-testid="stPopoverButton"] {
         background-color: transparent !important;
         border: none !important;
         box-shadow: none !important;
-        padding: 0 !important;
-        width: 28px !important;
-        min-width: 28px !important;
+        padding: 2px 4px !important;
+        width: 36px !important;
+        min-width: 36px !important;
         height: 28px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
+        gap: 0 !important;
         overflow: visible !important;
     }
-    [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button:hover {
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button:hover {
         background-color: rgba(0, 0, 0, 0.06) !important;
         border-radius: 6px !important;
     }
-    [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button p {
-        font-size: 14px !important;
-        font-weight: 700 !important;
-        color: #5f6368 !important;
-        letter-spacing: 1px !important;
-        line-height: 1 !important;
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button div[data-testid="stMarkdownContainer"] {
+        width: auto !important;
+        min-width: 26px !important;
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        overflow: visible !important;
         margin: 0 !important;
         padding: 0 !important;
-        white-space: nowrap !important;
     }
-    [class*="st-key-chatrow_active_"] div[data-testid="stPopover"] > button p {
+    [class*="st-key-chatrow_"] div[data-testid="stPopover"] button p {
+        font-size: 16px !important;
+        font-weight: 700 !important;
+        color: #64748b !important;
+        letter-spacing: 1.5px !important;
+        line-height: 1 !important;
+        width: auto !important;
+        min-width: 24px !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        white-space: nowrap !important;
+        text-align: center !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    [class*="st-key-chatrow_active_"] div[data-testid="stPopover"] button p {
         color: #2563eb !important;
     }
 
-    /* Popover dropdown menu: compact, tight, left-aligned */
+    /* Popover dropdown menu: compact, left-aligned, no gaps */
     div[data-baseweb="popover"] div[data-testid="stPopoverBody"],
     div[data-testid="stPopoverBody"] {
         padding: 4px !important;
@@ -1187,7 +1230,7 @@ st.markdown(
     }
     div[data-baseweb="popover"] div[data-testid="stVerticalBlock"],
     div[data-testid="stPopoverBody"] div[data-testid="stVerticalBlock"] {
-        gap: 0px !important;
+        gap: 2px !important;
         padding: 0 !important;
         margin: 0 !important;
     }
@@ -1211,6 +1254,12 @@ st.markdown(
     div[data-baseweb="popover"] button:hover,
     div[data-testid="stPopoverBody"] button:hover {
         background-color: #f1f3f4 !important;
+    }
+    div[data-baseweb="popover"] button div[data-testid="stMarkdownContainer"],
+    div[data-testid="stPopoverBody"] button div[data-testid="stMarkdownContainer"] {
+        justify-content: flex-start !important;
+        text-align: left !important;
+        width: 100% !important;
     }
     div[data-baseweb="popover"] button p,
     div[data-testid="stPopoverBody"] button p {
@@ -1268,7 +1317,7 @@ with st.sidebar:
 
         row_box = st.container(key=row_key)
         with row_box:
-            row_main, row_menu = st.columns([9, 1], vertical_alignment="center")
+            row_main, row_menu = st.columns([6.5, 1], vertical_alignment="center")
 
             with row_main:
                 prefix = "[Pinned] " if chat.get("pinned") else ""
