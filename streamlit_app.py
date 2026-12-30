@@ -20,18 +20,18 @@ import urllib3
 from urllib3.filepost import encode_multipart_formdata
 from gtts import gTTS
 
-# ---------- Page config MUST be the first Streamlit call ----------
+# ---------- Page config MUST be first Streamlit call ----------
 st.set_page_config(page_title="CA Voice Assistant", layout="wide")
 
-# ---------- Load API keys from Streamlit Secrets ----------
+# ---------- Load API keys ----------
 GROQ_API_KEY = st.secrets["GROQ_API_KEY"].strip()
 GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# Versioned component dirs to bypass browser cache
+# 1. BOTTOM DOCK MIC COMPONENT (Option D)
 # ==========================================================
-MIC_NAME = "mic_minimal_v7"
+MIC_NAME = "mic_dock_v9"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
@@ -43,49 +43,125 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 <style>
   html, body {
     margin: 0;
+    padding: 0;
     background: transparent;
-    font-family: 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Segoe UI', Roboto, -apple-system, sans-serif;
     user-select: none;
     overflow: hidden;
   }
-  .wrap {
+  .dock-wrap {
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 85px;
+    padding: 6px 4px;
+    height: 78px;
+    box-sizing: border-box;
   }
-  .mic-btn {
-    width: 58px;
-    height: 58px;
+  .dock {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 780px;
+    background: #18181b;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px;
+    padding: 7px 8px 7px 20px;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.28);
+    gap: 10px;
+    box-sizing: border-box;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .dock.recording {
+    border-color: rgba(239, 68, 68, 0.75);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15), 0 8px 28px rgba(239, 68, 68, 0.25);
+  }
+  .dock.processing {
+    border-color: rgba(251, 146, 60, 0.7);
+  }
+  #textInput {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #f3f4f6;
+    font-size: 15px;
+    padding: 8px 0;
+  }
+  #textInput::placeholder {
+    color: #9ca3af;
+  }
+  .icon-btn {
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     border: none;
-    background: #3b6ef6;
-    color: white;
-    font-size: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
-    box-shadow: 0 0 18px rgba(59, 110, 246, 0.45);
-    transition: transform 0.15s ease, background 0.2s;
+    transition: background 0.2s, transform 0.12s, opacity 0.2s;
+    padding: 0;
+    flex-shrink: 0;
   }
-  .mic-btn.recording {
-    background: #e53935;
-    box-shadow: 0 0 18px rgba(229, 57, 53, 0.6);
+  #sendBtn {
+    background: #2563eb;
+    color: white;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.9);
   }
-  .mic-btn:hover {
-    transform: scale(1.06);
+  #sendBtn.visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
   }
-  #miniStatus {
-    margin-top: 6px;
-    font-size: 12px;
-    color: #9aa0a6;
-    min-height: 16px;
+  #sendBtn:hover {
+    background: #3b82f6;
+  }
+  #micBtn {
+    background: #3b82f6;
+    color: white;
+    box-shadow: 0 4px 14px rgba(59,130,246,0.4);
+  }
+  #micBtn:hover {
+    background: #2563eb;
+    transform: scale(1.04);
+  }
+  #micBtn.recording {
+    background: #ef4444;
+    box-shadow: 0 0 0 4px rgba(239,68,68,0.25), 0 4px 16px rgba(239,68,68,0.5);
+    animation: recPulse 1.2s infinite;
+  }
+  #micBtn.processing {
+    background: #f59e0b;
+    cursor: default;
+    opacity: 0.9;
+  }
+  @keyframes recPulse {
+    0%, 100% { box-shadow: 0 0 0 3px rgba(239,68,68,0.25), 0 4px 16px rgba(239,68,68,0.45); }
+    50% { box-shadow: 0 0 0 7px rgba(239,68,68,0.08), 0 4px 18px rgba(239,68,68,0.55); }
   }
 </style>
 </head>
 <body>
-  <div class="wrap">
-    <button class="mic-btn" id="micBtn" title="Click to speak">🎙️</button>
-    <div id="miniStatus"></div>
+  <div class="dock-wrap">
+    <div class="dock" id="dock">
+      <input id="textInput" type="text" placeholder="Ask CA Assist or tap mic..." autocomplete="off" />
+      <button id="sendBtn" class="icon-btn" title="Send">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="19" x2="12" y2="5"></line>
+          <polyline points="5 12 12 5 19 12"></polyline>
+        </svg>
+      </button>
+      <button id="micBtn" class="icon-btn" title="Tap to speak">
+        <svg id="micIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+          <path d="M5 10a7 7 0 0 0 14 0"></path>
+          <line x1="12" y1="17" x2="12" y2="22"></line>
+          <line x1="8" y1="22" x2="16" y2="22"></line>
+        </svg>
+      </button>
+    </div>
   </div>
 
 <script>
@@ -99,9 +175,13 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
   let hasSpoken = false;
   let lastVoiceTime = 0;
   let animFrameId = null;
+  let lastStateToken = null;
 
+  const dock = document.getElementById("dock");
+  const textInput = document.getElementById("textInput");
+  const sendBtn = document.getElementById("sendBtn");
   const micBtn = document.getElementById("micBtn");
-  const miniStatus = document.getElementById("miniStatus");
+  const micIcon = document.getElementById("micIcon");
 
   function sendMessage(type, data = {}) {
     window.parent.postMessage(
@@ -111,22 +191,79 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
   }
 
   sendMessage("streamlit:componentReady", { apiVersion: 1 });
-  sendMessage("streamlit:setFrameHeight", { height: 85 });
+  sendMessage("streamlit:setFrameHeight", { height: 86 });
+
+  const MIC_SVG = `<rect x="9" y="2" width="6" height="12" rx="3"></rect>
+    <path d="M5 10a7 7 0 0 0 14 0"></path>
+    <line x1="12" y1="17" x2="12" y2="22"></line>
+    <line x1="8" y1="22" x2="16" y2="22"></line>`;
+  const STOP_SVG = `<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"></rect>`;
 
   function setUI() {
+    dock.classList.remove("recording", "processing");
+    micBtn.classList.remove("recording", "processing");
+
     if (mode === "idle") {
-      micBtn.classList.remove("recording");
-      micBtn.innerText = "🎙️";
-      miniStatus.innerText = "";
+      textInput.disabled = false;
+      textInput.placeholder = "Ask CA Assist or tap mic...";
+      micBtn.disabled = false;
+      micBtn.title = "Tap to speak";
+      micIcon.innerHTML = MIC_SVG;
+      updateSendVisibility();
     } else if (mode === "recording") {
+      textInput.disabled = true;
+      textInput.placeholder = "Listening... speak now";
+      micBtn.disabled = false;
+      micBtn.title = "Click to stop recording";
+      dock.classList.add("recording");
       micBtn.classList.add("recording");
-      micBtn.innerText = "⏹";
-      miniStatus.innerText = "Listening...";
+      micIcon.innerHTML = STOP_SVG;
+      sendBtn.classList.remove("visible");
     } else if (mode === "processing") {
-      micBtn.classList.remove("recording");
-      micBtn.innerText = "⏳";
-      miniStatus.innerText = "Thinking...";
+      textInput.disabled = true;
+      textInput.placeholder = "Thinking...";
+      micBtn.disabled = true;
+      micBtn.title = "Processing...";
+      dock.classList.add("processing");
+      micBtn.classList.add("processing");
+      micIcon.innerHTML = MIC_SVG;
+      sendBtn.classList.remove("visible");
     }
+  }
+
+  function updateSendVisibility() {
+    if (mode === "idle" && textInput.value.trim().length > 0) {
+      sendBtn.classList.add("visible");
+    } else {
+      sendBtn.classList.remove("visible");
+    }
+  }
+
+  textInput.addEventListener("input", updateSendVisibility);
+
+  textInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendText();
+    }
+  });
+
+  sendBtn.addEventListener("click", sendText);
+
+  function sendText() {
+    const val = textInput.value.trim();
+    if (!val || mode !== "idle") return;
+    mode = "processing";
+    setUI();
+    textInput.value = "";
+    sendMessage("streamlit:setComponentValue", {
+      value: {
+        id: Date.now(),
+        text: val,
+        mime: "text"
+      },
+      dataType: "json"
+    });
   }
 
   micBtn.addEventListener("click", () => {
@@ -183,7 +320,7 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
     } catch (err) {
       mode = "idle";
       setUI();
-      miniStatus.innerText = "Mic permission needed";
+      textInput.placeholder = "Mic permission needed";
     }
   }
 
@@ -230,6 +367,23 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
     analyser = null;
   }
 
+  window.addEventListener("message", (event) => {
+    if (!event.data || event.data.type !== "streamlit:render") return;
+    const args = event.data.args || {};
+    const token = args.state_token;
+
+    if (lastStateToken === null) {
+      lastStateToken = token;
+      return;
+    }
+
+    if (token !== undefined && token !== lastStateToken) {
+      lastStateToken = token;
+      mode = "idle";
+      setUI();
+    }
+  });
+
   setUI();
 </script>
 </body>
@@ -238,30 +392,28 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
-AUDIO_NAME = "audio_auto_v7"
+# ==========================================================
+# 2. HIDDEN AUDIO PLAYER COMPONENT
+# ==========================================================
+AUDIO_NAME = "audio_auto_v9"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 with open(os.path.join(AUDIO_DIR, "index.html"), "w", encoding="utf-8") as f:
     f.write(r"""
 <!DOCTYPE html>
 <html>
-<head>
-<meta charset="UTF-8" />
-<style>
-  html, body { margin: 0; background: transparent; overflow: hidden; height: 0; }
-</style>
+<head><meta charset="UTF-8" />
+<style>html,body{margin:0;background:transparent;overflow:hidden;height:0;}</style>
 </head>
 <body>
 <script>
   let lastId = 0;
   let currentAudio = null;
+  let pendingPlay = null;
 
   function stopAudio() {
     if (currentAudio) {
-      try {
-        currentAudio.pause();
-        currentAudio.currentTime = 0;
-      } catch (e) {}
+      try { currentAudio.pause(); currentAudio.currentTime = 0; } catch(e){}
       currentAudio = null;
     }
     if ("speechSynthesis" in window) {
@@ -273,16 +425,39 @@ with open(os.path.join(AUDIO_DIR, "index.html"), "w", encoding="utf-8") as f:
     if ("speechSynthesis" in window && text) {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.0;
       window.speechSynthesis.speak(u);
     }
   }
 
   function playAudio(b64, text) {
     stopAudio();
-    currentAudio = new Audio("data:audio/mp3;base64," + b64);
-    currentAudio.onerror = () => speakFallback(text);
-    currentAudio.play().catch(() => speakFallback(text));
+    setTimeout(() => {
+      currentAudio = new Audio("data:audio/mp3;base64," + b64);
+      currentAudio.onerror = () => speakFallback(text);
+      const p = currentAudio.play();
+      if (p && p.catch) {
+        p.catch(() => {
+          pendingPlay = { b64, text };
+          speakFallback(text);
+        });
+      }
+    }, 180);
   }
+
+  function tryPendingOnGesture() {
+    if (pendingPlay) {
+      const { b64, text } = pendingPlay;
+      pendingPlay = null;
+      stopAudio();
+      currentAudio = new Audio("data:audio/mp3;base64," + b64);
+      currentAudio.play().catch(() => speakFallback(text));
+    }
+  }
+
+  document.addEventListener("click", tryPendingOnGesture);
+  document.addEventListener("keydown", tryPendingOnGesture);
+  document.addEventListener("touchstart", tryPendingOnGesture);
 
   window.addEventListener("message", (event) => {
     if (!event.data || event.data.type !== "streamlit:render") return;
@@ -308,7 +483,7 @@ with open(os.path.join(AUDIO_DIR, "index.html"), "w", encoding="utf-8") as f:
 audio_component = components.declare_component(AUDIO_NAME, path=AUDIO_DIR)
 
 # ==========================================================
-# 1. Speech -> Text (Groq Whisper)
+# 3. HELPER FUNCTIONS
 # ==========================================================
 def speech_to_text(audio_bytes, mime="audio/webm"):
     ext = "webm" if "webm" in mime else "wav"
@@ -332,9 +507,6 @@ def speech_to_text(audio_bytes, mime="audio/webm"):
         raise Exception(f"Groq API error {response.status}: {response.data.decode()}")
     return response.data.decode("utf-8").strip()
 
-# ==========================================================
-# 2. Gemini API Helper
-# ==========================================================
 def call_gemini(prompt, json_mode=False):
     model_name = "gemini-3.5-flash-lite"
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={GEMINI_API_KEY}"
@@ -364,9 +536,6 @@ def call_gemini(prompt, json_mode=False):
     text = text.replace("```json", "").replace("```sql", "").replace("```", "").strip()
     return text
 
-# ==========================================================
-# 3. Dynamic DB Schema + Feedback Memory
-# ==========================================================
 def get_db_schema():
     try:
         conn = sqlite3.connect(DB_PATH)
@@ -434,9 +603,6 @@ def get_learned_examples(limit=5):
     except Exception:
         return []
 
-# ==========================================================
-# 4. Step 1: Intent Router + SQL + Chart Detection
-# ==========================================================
 def route_and_generate_sql(user_question, history):
     schema = get_db_schema()
     history_text = "\n".join([f"{m['role']}: {m['content']}" for m in history[-5:]])
@@ -502,9 +668,6 @@ Rules for SQL:
         }
     return parsed
 
-# ==========================================================
-# 5. Step 2: Run SQL + Self-Heal
-# ==========================================================
 def run_sql(sql):
     sql = sql.strip()
     if not sql.lower().startswith("select"):
@@ -535,9 +698,6 @@ Return ONLY a corrected SQLite SELECT query, no markdown, no explanation.
         df = run_sql(fixed_sql)
         return df, fixed_sql, str(first_err)
 
-# ==========================================================
-# 6. NumPy Statistical Analysis Helper
-# ==========================================================
 def numpy_stats_summary(df):
     stats = {}
     if df is None or df.empty:
@@ -557,9 +717,6 @@ def numpy_stats_summary(df):
             }
     return stats
 
-# ==========================================================
-# 7. Matplotlib Chart Generator
-# ==========================================================
 def generate_chart(df, chart_type, x_col, y_col, title):
     if df is None or df.empty:
         return None
@@ -664,9 +821,6 @@ def generate_chart(df, chart_type, x_col, y_col, title):
         plt.close(fig)
         return None
 
-# ==========================================================
-# 8. Step 3: Summarize Query Result into Natural Speech
-# ==========================================================
 def summarize_result(user_question, sql, df, np_stats, chart_type="none"):
     if df.empty:
         return "I checked the database, but no matching records were found for that question."
@@ -697,9 +851,6 @@ Write a short, natural, conversational spoken answer in 1 to 3 sentences.
     summary = call_gemini(prompt)
     return summary.strip()
 
-# ==========================================================
-# 9. Text -> Speech Base64
-# ==========================================================
 def text_to_speech_b64(text):
     tts = gTTS(text=text, lang="en")
     buf = io.BytesIO()
@@ -707,21 +858,16 @@ def text_to_speech_b64(text):
     buf.seek(0)
     return base64.b64encode(buf.read()).decode("utf-8")
 
-# ==========================================================
-# 10. Typewriter generator
-# ==========================================================
-def typewriter_stream(text):
+def typewriter_stream(text, initial_delay=0.45):
+    time.sleep(initial_delay)
     words = text.split(" ")
     for i, w in enumerate(words):
         if i == len(words) - 1:
             yield w
         else:
             yield w + " "
-        time.sleep(0.07)
+        time.sleep(0.065)
 
-# ==========================================================
-# 11. Greeting (NO Good morning/afternoon/evening)
-# ==========================================================
 def build_greeting():
     return (
         "Hello! I am CA Assist, your Chartered Accountant voice assistant. "
@@ -729,7 +875,7 @@ def build_greeting():
     )
 
 # ==========================================================
-# SESSION STATE & CHAT MANAGEMENT
+# 4. SESSION STATE & CHATS
 # ==========================================================
 def create_new_chat():
     greeting = build_greeting()
@@ -761,7 +907,6 @@ def create_new_chat():
     st.session_state.error = None
     st.session_state.last_audio_id = None
 
-
 for key, default in {
     "chats": [],
     "active_chat_id": None,
@@ -783,21 +928,19 @@ for key, default in {
 if not st.session_state.chats:
     create_new_chat()
 
-
 def get_active_chat():
     for c in st.session_state.chats:
         if c["id"] == st.session_state.active_chat_id:
             return c
     return st.session_state.chats[0]
 
-
 active_chat = get_active_chat()
 
 # ==========================================================
-# SIDEBAR: New button + Chat history
+# 5. SIDEBAR
 # ==========================================================
 with st.sidebar:
-    st.markdown("###CA Assist")
+    st.markdown("### ✨ CA Assist")
     if st.button("＋ New", use_container_width=True, key="new_chat_sidebar"):
         create_new_chat()
         st.rerun()
@@ -812,24 +955,35 @@ with st.sidebar:
             st.rerun()
 
 # ==========================================================
-# TOP HEADER: Title + minimal mic button (right)
+# 6. STICKY BOTTOM DOCK CSS + HEADER
 # ==========================================================
-head_l, head_r = st.columns([7, 1.3])
-with head_l:
-    st.markdown(
-        """
-        <div style="display:flex;align-items:center;gap:10px;padding-top:6px;">
-            <span style="font-size:30px;"></span>
-            <span style="font-size:30px;font-family:Georgia,serif;color:#e5e7eb;">Evening thoughts — CA Assist</span>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+st.markdown(
+    """
+    <style>
+    .st-key-dock_container {
+        position: sticky;
+        bottom: 10px;
+        z-index: 9999;
+        background: transparent;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True
+)
 
-with head_r:
-    result = mic_component(key=MIC_NAME, default=None)
+st.markdown(
+    """
+    <div style="display:flex;align-items:center;gap:10px;padding-top:4px;margin-bottom:8px;">
+        <span style="font-size:30px;">✨</span>
+        <span style="font-size:30px;font-family:Georgia,serif;font-weight:600;color:var(--text-color, #111827);">Evening thoughts — CA Assist</span>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
 
-# Hidden audio component (plays voice while text types)
+# ==========================================================
+# 7. HIDDEN AUDIO COMPONENT
+# ==========================================================
 latest_answer_text = ""
 if active_chat["messages"]:
     latest_answer_text = active_chat["messages"][-1]["content"]
@@ -843,17 +997,115 @@ audio_component(
 )
 
 # ==========================================================
-# PROCESS VOICE RESULT BEFORE RENDERING CHAT
+# 8. CONVERSATION AREA
+# ==========================================================
+st.markdown("### 💬 Conversation")
+
+if st.session_state.error:
+    st.error(f"An error occurred: {st.session_state.error}")
+
+total_msgs = len(active_chat["messages"])
+for idx, msg in enumerate(active_chat["messages"]):
+    is_last = (idx == total_msgs - 1)
+    if msg["role"] == "user":
+        st.chat_message("user").write(msg["content"])
+    else:
+        with st.chat_message("assistant", avatar="✨"):
+            if is_last and msg.get("is_new"):
+                st.write_stream(typewriter_stream(msg["content"], initial_delay=0.45))
+                msg["is_new"] = False
+            else:
+                st.write(msg["content"])
+
+if st.session_state.sql:
+    with st.expander("View Generated SQL"):
+        st.code(st.session_state.sql, language="sql")
+
+if st.session_state.df is not None:
+    st.markdown("### 📊 Query Result")
+    st.dataframe(st.session_state.df, use_container_width=True)
+
+    if st.session_state.chart_type and st.session_state.chart_type != "none":
+        fig = generate_chart(
+            st.session_state.df,
+            st.session_state.chart_type,
+            st.session_state.x_col,
+            st.session_state.y_col,
+            st.session_state.chart_title
+        )
+        if fig is not None:
+            st.markdown(f"### 📈 {st.session_state.chart_title or 'Chart'}")
+            st.pyplot(fig)
+            plt.close(fig)
+        else:
+            st.warning("Could not generate the requested chart from this result.")
+
+# ==========================================================
+# 9. FEEDBACK SECTION
+# ==========================================================
+if st.session_state.question:
+    st.markdown("### 🧠 Teach CA Assist (Feedback Memory)")
+    fb_col1, fb_col2 = st.columns(2)
+    with fb_col1:
+        good = st.button("👍 Correct answer", key="fb_good")
+    with fb_col2:
+        bad = st.button("👎 Needs improvement", key="fb_bad")
+
+    if good:
+        save_feedback(
+            st.session_state.question,
+            st.session_state.sql,
+            latest_answer_text,
+            1,
+            ""
+        )
+        st.success("Saved to memory! Future similar questions will use this example.")
+
+    if bad:
+        corrected = st.text_input("Optional: paste corrected SQL or note", key="fb_corrected")
+        if st.button("Save correction", key="fb_save_corr"):
+            save_feedback(
+                st.session_state.question,
+                st.session_state.sql,
+                latest_answer_text,
+                0,
+                corrected
+            )
+            st.success("Correction saved! CA Assist will learn from it in future prompts.")
+
+# Spacer so content is not covered by sticky dock
+st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
+
+# ==========================================================
+# 10. BOTTOM DOCK (Option D)
+# ==========================================================
+dock_container = st.container(key="dock_container")
+with dock_container:
+    _, dock_mid, _ = st.columns([1.6, 1.4, 1.6])
+    with dock_mid:
+        result = mic_component(
+            key=MIC_NAME,
+            state_token=st.session_state.answer_id,
+            default=None
+        )
+
+# ==========================================================
+# 11. PROCESS INCOMING VOICE / TEXT INPUT
 # ==========================================================
 if result and result.get("id") != st.session_state.last_audio_id:
     st.session_state.last_audio_id = result["id"]
     st.session_state.error = None
 
     try:
-        audio_bytes = base64.b64decode(result["audio_base64"])
-        mime = result.get("mime", "audio/webm")
+        if result.get("mime") == "text" and result.get("text"):
+            question = result["text"].strip()
+        elif result.get("audio_base64"):
+            audio_bytes = base64.b64decode(result["audio_base64"])
+            mime = result.get("mime", "audio/webm")
+            question = speech_to_text(audio_bytes, mime)
+        else:
+            raise ValueError("Could not hear or read any input. Please try again.")
 
-        question = speech_to_text(audio_bytes, mime)
         if not question:
             raise ValueError("Could not hear anything. Please try again.")
 
@@ -912,83 +1164,5 @@ if result and result.get("id") != st.session_state.last_audio_id:
 
     except Exception as e:
         st.session_state.error = str(e)
+        st.session_state.answer_id += 1  # reset dock to idle
         st.rerun()
-
-# ==========================================================
-# MAIN CONVERSATION AREA
-# ==========================================================
-st.markdown("### 💬 Conversation")
-
-if st.session_state.error:
-    st.error(f"An error occurred: {st.session_state.error}")
-
-total_msgs = len(active_chat["messages"])
-for idx, msg in enumerate(active_chat["messages"]):
-    is_last = (idx == total_msgs - 1)
-    if msg["role"] == "user":
-        st.chat_message("user").write(msg["content"])
-    else:
-        with st.chat_message("assistant"):
-            if is_last and msg.get("is_new"):
-                # Typewriter while audio plays simultaneously
-                st.write_stream(typewriter_stream(msg["content"]))
-                msg["is_new"] = False
-            else:
-                st.write(msg["content"])
-
-# Latest SQL / table / chart
-if st.session_state.sql:
-    with st.expander("View Generated SQL"):
-        st.code(st.session_state.sql, language="sql")
-
-if st.session_state.df is not None:
-    st.markdown("### 📊 Query Result")
-    st.dataframe(st.session_state.df, use_container_width=True)
-
-    if st.session_state.chart_type and st.session_state.chart_type != "none":
-        fig = generate_chart(
-            st.session_state.df,
-            st.session_state.chart_type,
-            st.session_state.x_col,
-            st.session_state.y_col,
-            st.session_state.chart_title
-        )
-        if fig is not None:
-            st.markdown(f"### 📈 {st.session_state.chart_title or 'Chart'}")
-            st.pyplot(fig)
-            plt.close(fig)
-        else:
-            st.warning("Could not generate the requested chart from this result.")
-
-# ==========================================================
-# FEEDBACK / SELF-LEARNING MEMORY (Simulated learning, not RL weights)
-# ==========================================================
-if st.session_state.question:
-    st.markdown("### 🧠 Teach CA Assist (Feedback Memory)")
-    fb_col1, fb_col2 = st.columns(2)
-    with fb_col1:
-        good = st.button("👍 Correct answer", key="fb_good")
-    with fb_col2:
-        bad = st.button("👎 Needs improvement", key="fb_bad")
-
-    if good:
-        save_feedback(
-            st.session_state.question,
-            st.session_state.sql,
-            latest_answer_text,
-            1,
-            ""
-        )
-        st.success("Saved to memory! Future similar questions will use this example.")
-
-    if bad:
-        corrected = st.text_input("Optional: paste corrected SQL or note", key="fb_corrected")
-        if st.button("Save correction", key="fb_save_corr"):
-            save_feedback(
-                st.session_state.question,
-                st.session_state.sql,
-                latest_answer_text,
-                0,
-                corrected
-            )
-            st.success("Correction saved! CA Assist will learn from it in future prompts.")
