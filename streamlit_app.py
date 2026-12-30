@@ -871,21 +871,15 @@ def get_active_chat():
 st.set_page_config(page_title="CA Voice Assistant", layout="wide")
 
 # ---------- Top Bar: Title + New Chat Button (Top Right) ----------
-top_left, top_right = st.columns([6, 1.4])
-with top_left:
-    st.markdown(
-        """
-        <div style="display:flex;align-items:center;gap:10px;padding-top:6px;">
-            <span style="font-size:30px;">✨</span>
-            <span style="font-size:30px;font-family:Georgia,serif;color:#e5e7eb;">Evening thoughts — CA Assist</span>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-with top_right:
-    if st.button("➕ New Chat", use_container_width=True):
-        create_new_chat()
-        st.rerun()
+st.markdown(
+    """
+    <div style="display:flex;align-items:center;gap:10px;padding-top:6px;">
+        <span style="font-size:30px;">✨</span>
+        <span style="font-size:30px;font-family:Georgia,serif;color:#e5e7eb;">Evening thoughts — CA Assist</span>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
 
 # ---------- Sidebar: Chat History ----------
 with st.sidebar:
