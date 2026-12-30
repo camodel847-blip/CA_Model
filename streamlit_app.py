@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. BOTTOM INPUT BAR + MIC COMPONENT (v14)
+# 1. BOTTOM INPUT BAR + MIC COMPONENT
 # ==========================================================
-MIC_NAME = "mic_gemini_v14"
+MIC_NAME = "mic_gemini_v15"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -423,9 +423,9 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
 # ==========================================================
-# 2. HIDDEN AUDIO PLAYER COMPONENT (v14)
+# 2. HIDDEN AUDIO PLAYER COMPONENT
 # ==========================================================
-AUDIO_NAME = "audio_auto_v14"
+AUDIO_NAME = "audio_auto_v15"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -987,7 +987,7 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
-GREETING_VERSION = "v5_visible_claude_sidebar"
+GREETING_VERSION = "v6_clean_popover_menu"
 if st.session_state.get("greeting_version") != GREETING_VERSION:
     st.session_state.chats = []
     st.session_state.active_chat_id = None
@@ -1015,7 +1015,7 @@ active_chat = get_active_chat()
 today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT + SIDEBAR CSS
+# GLOBAL LAYOUT + SIDEBAR + POPOVER CSS
 # ==========================================================
 st.markdown(
     """
@@ -1091,38 +1091,66 @@ st.markdown(
         box-shadow: none !important;
     }
 
-    /* Three dots + down arrow menu button */
+    /* Three dots trigger button */
     [data-testid="stSidebar"] [data-testid="stPopover"] button {
         background-color: transparent !important;
         color: #4b5563 !important;
         border: none !important;
         border-radius: 8px !important;
-        padding: 6px 8px !important;
-        min-width: 42px !important;
+        padding: 4px 6px !important;
+        min-width: 32px !important;
         box-shadow: none !important;
         justify-content: center !important;
-        font-size: 15px !important;
-        letter-spacing: 1px !important;
+        font-size: 18px !important;
+        font-weight: 700 !important;
+        line-height: 1 !important;
     }
     [data-testid="stSidebar"] [data-testid="stPopover"] button:hover {
         background-color: #e5e7eb !important;
         color: #111827 !important;
     }
 
-    /* Popover menu items (Rename / Pin / Delete) - no emojis */
+    /* Popover dropdown body: compact, no huge gaps */
+    [data-testid="stPopoverBody"] {
+        padding: 6px !important;
+        min-width: 130px !important;
+    }
+    [data-testid="stPopoverBody"] > div {
+        gap: 0 !important;
+    }
+    [data-testid="stPopoverBody"] [data-testid="stVerticalBlock"] {
+        gap: 2px !important;
+    }
+
+    /* Popover menu items: left aligned, compact */
     [data-testid="stPopoverBody"] button {
         background-color: transparent !important;
         color: #111827 !important;
         border: none !important;
-        border-radius: 8px !important;
+        border-radius: 6px !important;
         justify-content: flex-start !important;
+        align-items: center !important;
         text-align: left !important;
         font-weight: 500 !important;
-        font-size: 14px !important;
-        padding: 8px 10px !important;
+        font-size: 13.5px !important;
+        padding: 4px 10px !important;
+        min-height: 30px !important;
+        height: 30px !important;
+        width: 100% !important;
+        margin: 0 !important;
+        box-shadow: none !important;
     }
     [data-testid="stPopoverBody"] button:hover {
         background-color: #f3f4f6 !important;
+    }
+    [data-testid="stPopoverBody"] button p,
+    [data-testid="stPopoverBody"] button div {
+        text-align: left !important;
+        justify-content: flex-start !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        line-height: 1.2 !important;
     }
     </style>
     """,
@@ -1130,7 +1158,7 @@ st.markdown(
 )
 
 # ==========================================================
-# 5. SIDEBAR: NEW CHAT + GROUPED LIST + MENU
+# 5. SIDEBAR: NEW CHAT + GROUPED LIST + 3-DOT MENU
 # ==========================================================
 with st.sidebar:
     new_btn_box = st.container(key="new_chat_box")
@@ -1167,7 +1195,7 @@ with st.sidebar:
                     st.rerun()
             return
 
-        row_main, row_menu = st.columns([5.0, 1.4])
+        row_main, row_menu = st.columns([5.2, 1.0])
 
         with row_main:
             is_active = (cid == st.session_state.active_chat_id)
@@ -1181,7 +1209,8 @@ with st.sidebar:
                     st.rerun()
 
         with row_menu:
-            with st.popover("⋯ ▾", use_container_width=True):
+            # Only three dots, no arrow
+            with st.popover("⋯", use_container_width=True):
                 if st.button("Rename", key=f"menu_rename_{cid}", use_container_width=True):
                     st.session_state.renaming_chat_id = cid
                     st.rerun()
