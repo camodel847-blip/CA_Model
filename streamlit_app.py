@@ -22,7 +22,7 @@ from urllib3.filepost import encode_multipart_formdata
 from gtts import gTTS
 
 # ==========================================================
-# PAGE CONFIG (must be first Streamlit command)
+# PAGE CONFIG
 # ==========================================================
 st.set_page_config(page_title="CA Voice Assistant", layout="wide")
 
@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. BOTTOM INPUT BAR + MIC COMPONENT (NO + BUTTON)
+# 1. BOTTOM INPUT BAR + MIC COMPONENT (v13)
 # ==========================================================
-MIC_NAME = "mic_gemini_v12"
+MIC_NAME = "mic_gemini_v13"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -57,7 +57,7 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
   }
   .dock-wrap {
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     align-items: center;
     padding: 4px 0;
     height: 76px;
@@ -70,7 +70,7 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
     background: #ffffff;
     border: 1px solid #d8dbe2;
     border-radius: 999px;
-    padding: 6px 10px 6px 18px;
+    padding: 6px 10px 6px 20px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
     gap: 8px;
     box-sizing: border-box;
@@ -423,9 +423,9 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
 # ==========================================================
-# 2. HIDDEN AUDIO PLAYER COMPONENT
+# 2. HIDDEN AUDIO PLAYER COMPONENT (v13)
 # ==========================================================
-AUDIO_NAME = "audio_auto_v12"
+AUDIO_NAME = "audio_auto_v13"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -945,6 +945,7 @@ def create_new_chat():
     chat = {
         "id": chat_id,
         "title": "New CA Chat",
+        "pinned": False,
         "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "messages": [
             {"role": "assistant", "content": greeting, "is_new": True}
@@ -962,7 +963,6 @@ def create_new_chat():
     st.session_state.y_col = ""
     st.session_state.chart_title = ""
     st.session_state.error = None
-    # NOTE: do NOT reset last_audio_id here to prevent rerun loops
 
 
 for key, default in {
@@ -985,8 +985,7 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
-# Force refresh old chat sessions when greeting changed
-GREETING_VERSION = "v3_short_hello_clean"
+GREETING_VERSION = "v4_pin_rename_delete_aligned"
 if st.session_state.get("greeting_version") != GREETING_VERSION:
     st.session_state.chats = []
     st.session_state.active_chat_id = None
@@ -995,6 +994,11 @@ if st.session_state.get("greeting_version") != GREETING_VERSION:
 
 if not st.session_state.chats:
     create_new_chat()
+
+# Ensure all chats have pinned key
+for c in st.session_state.chats:
+    if "pinned" not in c:
+        c["pinned"] = False
 
 
 def get_active_chat():
@@ -1007,7 +1011,69 @@ def get_active_chat():
 active_chat = get_active_chat()
 
 # ==========================================================
-# 5. SIDEBAR: NEW CHAT + RENAMEABLE CHAT HISTORY
+# GLOBAL LAYOUT CSS (Aligns conversation + bottom bar with robot logo)
+# ==========================================================
+st.markdown(
+    f"""
+    <style>
+    /* Center main container and keep consistent width */
+    .block-container {{
+        max-width: 860px !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+        margin: 0 auto !important;
+    }}
+
+    /* Sticky bottom dock aligned to exact same container edge */
+    .st-key-dock_container {{
+        position: sticky;
+        bottom: 8px;
+        z-index: 9999;
+        background: transparent;
+        width: 100%;
+    }}
+
+    /* Sidebar clean chat row buttons */
+    section[data-testid="stSidebar"] button[kind="secondary"] {{
+        background-color: transparent !important;
+        color: var(--text-color, #e5e7eb) !important;
+        border: 1px solid transparent !important;
+        border-radius: 999px !important;
+        text-align: left !important;
+        justify-content: flex-start !important;
+        font-weight: 400 !important;
+        padding: 7px 14px !important;
+        box-shadow: none !important;
+        transition: background 0.15s, border-color 0.15s;
+    }}
+    section[data-testid="stSidebar"] button[kind="secondary"]:hover {{
+        background-color: rgba(255,255,255,0.08) !important;
+    }}
+
+    /* Active chat: bold + blue outline pill (like screenshot) */
+    .st-key-chatrow_{active_chat['id']} button {{
+        border: 1.8px solid #2563eb !important;
+        background-color: rgba(37, 99, 235, 0.08) !important;
+        color: #1d4ed8 !important;
+        font-weight: 700 !important;
+        border-radius: 999px !important;
+    }}
+
+    /* Three-dot menu button compact */
+    section[data-testid="stSidebar"] div[data-testid="stPopover"] button {{
+        border-radius: 50% !important;
+        padding: 4px 8px !important;
+        min-width: 32px !important;
+        text-align: center !important;
+        justify-content: center !important;
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True
+)
+
+# ==========================================================
+# 5. SIDEBAR: NEW CHAT + PIN / RENAME / DELETE ONLY
 # ==========================================================
 with st.sidebar:
     st.markdown("### CA Assist")
@@ -1016,91 +1082,80 @@ with st.sidebar:
         create_new_chat()
         st.rerun()
 
-    st.markdown("#### Chat History")
+    st.markdown("#### Chats")
 
-    # Rename active chat quickly at top
-    with st.expander("Rename current chat"):
-        current_title = st.text_input(
-            "Chat name",
-            value=active_chat["title"],
-            key=f"rename_current_{active_chat['id']}"
-        )
-        if st.button("Save name", key="save_current_title", use_container_width=True):
-            if current_title.strip():
-                active_chat["title"] = current_title.strip()
-            st.rerun()
+    # Sort: pinned first, then existing order
+    ordered_chats = sorted(
+        st.session_state.chats,
+        key=lambda c: (0 if c.get("pinned") else 1)
+    )
 
-    for chat in st.session_state.chats:
+    for chat in ordered_chats:
         cid = chat["id"]
 
+        # Inline Rename Mode
         if st.session_state.get("renaming_chat_id") == cid:
             new_name = st.text_input(
-                "New name",
+                "Rename chat",
                 value=chat["title"],
-                key=f"rename_box_{cid}"
+                key=f"rename_input_{cid}",
+                label_visibility="collapsed"
             )
-            c_save, c_cancel = st.columns(2)
+            c_save, c_cancel = st.columns([1, 1])
             with c_save:
-                if st.button("Save", key=f"save_name_{cid}", use_container_width=True):
+                if st.button("Save", key=f"save_rename_{cid}", use_container_width=True):
                     if new_name.strip():
                         chat["title"] = new_name.strip()
                     st.session_state.renaming_chat_id = None
                     st.rerun()
             with c_cancel:
-                if st.button("Cancel", key=f"cancel_name_{cid}", use_container_width=True):
+                if st.button("Cancel", key=f"cancel_rename_{cid}", use_container_width=True):
                     st.session_state.renaming_chat_id = None
                     st.rerun()
-        else:
-            col_chat, col_edit = st.columns([5.2, 1])
-            label = f"{chat['title']}"
-            if cid == st.session_state.active_chat_id:
-                label = "🟢 " + label
+            continue
 
-            with col_chat:
-                if st.button(label, key=f"chat_{cid}", use_container_width=True):
+        # Normal Chat Row
+        row_main, row_menu = st.columns([5.2, 1])
+
+        with row_main:
+            row_container = st.container(key=f"chatrow_{cid}")
+            with row_container:
+                pin_prefix = "📌 " if chat.get("pinned") else ""
+                label = f"{pin_prefix}{chat['title']}"
+                if st.button(label, key=f"select_chat_{cid}", use_container_width=True):
                     st.session_state.active_chat_id = cid
                     st.session_state.answer_id += 1
                     st.rerun()
 
-            with col_edit:
-                if st.button("✏️", key=f"edit_name_{cid}", use_container_width=True):
+        with row_menu:
+            with st.popover("⋯", use_container_width=True):
+                if st.button("✏️ Rename", key=f"menu_rename_{cid}", use_container_width=True):
                     st.session_state.renaming_chat_id = cid
                     st.rerun()
 
-# ==========================================================
-# 6. STYLING + VISIBLE HEADER
-# ==========================================================
-st.markdown(
-    """
-    <style>
-    .st-key-dock_container {
-        position: sticky;
-        bottom: 10px;
-        z-index: 9999;
-        background: transparent;
-    }
-    section[data-testid="stSidebar"] button[kind="secondary"] {
-        background-color: #26272b !important;
-        color: #f3f4f6 !important;
-        border: 1px solid #373a40 !important;
-        border-radius: 10px !important;
-        text-align: left !important;
-        justify-content: flex-start !important;
-        font-weight: 500 !important;
-        padding: 8px 12px !important;
-    }
-    section[data-testid="stSidebar"] button[kind="secondary"]:hover {
-        background-color: #34363c !important;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True
-)
+                pin_label = "📌 Unpin" if chat.get("pinned") else "📌 Pin"
+                if st.button(pin_label, key=f"menu_pin_{cid}", use_container_width=True):
+                    chat["pinned"] = not chat.get("pinned", False)
+                    st.rerun()
 
+                if st.button("🗑️ Delete", key=f"menu_delete_{cid}", use_container_width=True):
+                    st.session_state.chats = [
+                        c for c in st.session_state.chats if c["id"] != cid
+                    ]
+                    if not st.session_state.chats:
+                        create_new_chat()
+                    elif st.session_state.active_chat_id == cid:
+                        st.session_state.active_chat_id = st.session_state.chats[0]["id"]
+                    st.session_state.answer_id += 1
+                    st.rerun()
+
+# ==========================================================
+# 6. VISIBLE HEADER
+# ==========================================================
 st.markdown(
     """
     <div style="display:flex;align-items:center;gap:10px;padding-top:4px;margin-bottom:8px;">
-        <span style="font-size:30px;font-family:Georgia,serif;font-weight:600;color:var(--text-color, #111827);">
+        <span style="font-size:26px;font-family:Georgia,serif;font-weight:600;color:var(--text-color, #111827);">
             Evening thoughts — CA Assist
         </span>
     </div>
@@ -1124,7 +1179,7 @@ audio_component(
 )
 
 # ==========================================================
-# 8. CONVERSATION AREA
+# 8. CONVERSATION AREA (Aligned with Robot Logo)
 # ==========================================================
 if st.session_state.error:
     st.error(f"An error occurred: {st.session_state.error}")
@@ -1135,7 +1190,8 @@ for idx, msg in enumerate(active_chat["messages"]):
     if msg["role"] == "user":
         st.chat_message("user").write(msg["content"])
     else:
-        with st.chat_message("assistant"):
+        # Default Streamlit robot avatar aligns left with the input bar
+        with st.chat_message("assistant", avatar="🤖"):
             if is_last and msg.get("is_new"):
                 st.write_stream(typewriter_stream(msg["content"], initial_delay=0.45))
                 msg["is_new"] = False
@@ -1199,20 +1255,18 @@ if st.session_state.question:
             )
             st.success("Correction saved! CA Assist will learn from it in future prompts.")
 
-st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
+st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
 
 # ==========================================================
-# 10. BOTTOM DOCK (Gemini Style, Full Width, No + Button)
+# 10. BOTTOM DOCK (Aligned 100% with conversation + robot logo)
 # ==========================================================
 dock_container = st.container(key="dock_container")
 with dock_container:
-    _, dock_mid, _ = st.columns([0.8, 6, 0.8])
-    with dock_mid:
-        result = mic_component(
-            key=MIC_NAME,
-            state_token=st.session_state.answer_id,
-            default=None
-        )
+    result = mic_component(
+        key=MIC_NAME,
+        state_token=st.session_state.answer_id,
+        default=None
+    )
 
 # ==========================================================
 # 11. PROCESS INCOMING VOICE OR TEXT INPUT
@@ -1278,7 +1332,6 @@ if result and result.get("id") != st.session_state.last_audio_id:
         active_chat["messages"].append({"role": "user", "content": question})
         active_chat["messages"].append({"role": "assistant", "content": answer_text, "is_new": True})
 
-        # Auto-title only if still default
         if active_chat["title"] == "New CA Chat" and question:
             active_chat["title"] = question[:32] + ("..." if len(question) > 32 else "")
 
