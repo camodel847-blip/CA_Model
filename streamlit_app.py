@@ -982,17 +982,9 @@ for key, default in {
     "chart_title": "",
     "error": None,
     "renaming_chat_id": None,
-    "greeting_version": None,
 }.items():
     if key not in st.session_state:
         st.session_state[key] = default
-
-GREETING_VERSION = "v11_final_three_dots_pill"
-if st.session_state.get("greeting_version") != GREETING_VERSION:
-    st.session_state.chats = []
-    st.session_state.active_chat_id = None
-    st.session_state.renaming_chat_id = None
-    st.session_state.greeting_version = GREETING_VERSION
 
 if not st.session_state.chats:
     create_new_chat()
@@ -1015,13 +1007,26 @@ active_chat = get_active_chat()
 today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT + SIDEBAR + UNIFIED PILL CSS
+# GLOBAL LAYOUT + FIXED 270px SIDEBAR + REFERENCE STYLE CSS
 # ==========================================================
 st.markdown(
     """
     <style>
+    /* LOCK SIDEBAR TO 270px (like reference image) */
     section[data-testid="stSidebar"] {
+        width: 270px !important;
+        min-width: 270px !important;
+        max-width: 270px !important;
         background-color: #f9fafb !important;
+        border-right: 1px solid #e5e7eb !important;
+    }
+    /* Hide sidebar resize drag handle */
+    div[data-testid="stSidebarResizer"] {
+        display: none !important;
+    }
+    /* Compact sidebar padding */
+    div[data-testid="stSidebarUserContent"] {
+        padding: 1rem 0.75rem !important;
     }
 
     .block-container {
@@ -1042,13 +1047,14 @@ st.markdown(
     /* Top "+ New chat" pill button */
     .st-key-new_chat_box button {
         background-color: #ffffff !important;
-        color: #111827 !important;
+        color: #1f2937 !important;
         border: 1px solid #e5e7eb !important;
         border-radius: 999px !important;
-        font-weight: 600 !important;
+        font-weight: 500 !important;
         font-size: 14px !important;
-        padding: 8px 16px !important;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+        padding: 7px 14px !important;
+        min-height: 38px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
         justify-content: center !important;
     }
     .st-key-new_chat_box button:hover {
@@ -1056,50 +1062,79 @@ st.markdown(
         border-color: #d1d5db !important;
     }
 
-    /* Unified pill row for each chat */
+    /* Unified chat row pill container */
     [class*="st-key-chatrow_active_"] {
         background-color: #dbeafe !important;
-        border-radius: 12px !important;
-        padding: 2px 4px 2px 8px !important;
-        margin-bottom: 2px !important;
+        border-radius: 10px !important;
+        padding: 2px 6px 2px 4px !important;
+        margin-bottom: 3px !important;
     }
     [class*="st-key-chatrow_inactive_"] {
         background-color: transparent !important;
-        border-radius: 12px !important;
-        padding: 2px 4px 2px 8px !important;
-        margin-bottom: 2px !important;
+        border-radius: 10px !important;
+        padding: 2px 6px 2px 4px !important;
+        margin-bottom: 3px !important;
     }
     [class*="st-key-chatrow_inactive_"]:hover {
         background-color: #eceef2 !important;
     }
 
+    /* Row layout: title fills left, dots fixed 30px right */
     [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] {
         gap: 0px !important;
         align-items: center !important;
         flex-wrap: nowrap !important;
     }
+    [class*="st-key-chatrow_"] div[data-testid="column"]:first-child {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+    }
+    [class*="st-key-chatrow_"] div[data-testid="column"]:last-child {
+        flex: 0 0 30px !important;
+        width: 30px !important;
+        min-width: 30px !important;
+        display: flex !important;
+        justify-content: flex-end !important;
+    }
 
+    /* Chat title button: LEFT ALIGNED, no border */
     [class*="st-key-chatrow_"] button {
         background-color: transparent !important;
         border: none !important;
         box-shadow: none !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        padding: 6px 6px !important;
+        min-height: 34px !important;
     }
-
+    [class*="st-key-chatrow_"] button div[data-testid="stMarkdownContainer"] {
+        display: flex !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        width: 100% !important;
+        overflow: hidden !important;
+    }
     [class*="st-key-chatrow_"] button p {
-        font-size: 14px !important;
+        text-align: left !important;
         margin: 0 !important;
+        width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        font-size: 14px !important;
         line-height: 1.3 !important;
     }
     [class*="st-key-chatrow_active_"] button p {
-        color: #1a73e8 !important;
-        font-weight: 600 !important;
+        color: #2563eb !important;
+        font-weight: 500 !important;
     }
     [class*="st-key-chatrow_inactive_"] button p {
-        color: #202124 !important;
+        color: #1f2937 !important;
         font-weight: 400 !important;
     }
 
-    /* HIDE ONLY THE STREAMLIT BUILT-IN POPOVER ARROW ICON */
+    /* HIDE STREAMLIT BUILT-IN POPOVER ARROW (SVG + Material icon) */
     div[data-testid="stPopover"] button svg,
     div[data-testid="stPopover"] button [data-testid="stIconMaterial"],
     div[data-testid="stPopover"] button span[data-testid="stIconMaterial"],
@@ -1110,49 +1145,49 @@ st.markdown(
         overflow: hidden !important;
     }
 
-    /* Popover trigger: enough width for all 3 dots */
+    /* Three dots trigger: compact, shows all 3 dots */
     [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button {
         background-color: transparent !important;
         border: none !important;
         box-shadow: none !important;
-        padding: 4px 4px !important;
-        min-width: 42px !important;
-        width: 42px !important;
-        height: 30px !important;
+        padding: 0 !important;
+        width: 28px !important;
+        min-width: 28px !important;
+        height: 28px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        gap: 0 !important;
         overflow: visible !important;
     }
     [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button:hover {
         background-color: rgba(0, 0, 0, 0.06) !important;
-        border-radius: 8px !important;
+        border-radius: 6px !important;
     }
     [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button p {
-        font-size: 15px !important;
+        font-size: 14px !important;
         font-weight: 700 !important;
         color: #5f6368 !important;
-        letter-spacing: 1.5px !important;
+        letter-spacing: 1px !important;
         line-height: 1 !important;
-        white-space: nowrap !important;
-        overflow: visible !important;
         margin: 0 !important;
         padding: 0 !important;
+        white-space: nowrap !important;
+    }
+    [class*="st-key-chatrow_active_"] div[data-testid="stPopover"] > button p {
+        color: #2563eb !important;
     }
 
-    /* Popover dropdown box: compact, tight, left-aligned */
+    /* Popover dropdown menu: compact, tight, left-aligned */
     div[data-baseweb="popover"] div[data-testid="stPopoverBody"],
     div[data-testid="stPopoverBody"] {
-        padding: 5px !important;
-        min-width: 115px !important;
+        padding: 4px !important;
+        min-width: 110px !important;
         border-radius: 10px !important;
         background: #ffffff !important;
     }
     div[data-baseweb="popover"] div[data-testid="stVerticalBlock"],
     div[data-testid="stPopoverBody"] div[data-testid="stVerticalBlock"] {
-        gap: 2px !important;
-        row-gap: 2px !important;
+        gap: 0px !important;
         padding: 0 !important;
         margin: 0 !important;
     }
@@ -1166,7 +1201,7 @@ st.markdown(
         text-align: left !important;
         font-weight: 400 !important;
         font-size: 13px !important;
-        padding: 4px 10px !important;
+        padding: 5px 10px !important;
         min-height: 28px !important;
         height: 28px !important;
         width: 100% !important;
@@ -1233,7 +1268,7 @@ with st.sidebar:
 
         row_box = st.container(key=row_key)
         with row_box:
-            row_main, row_menu = st.columns([5.0, 0.7], vertical_alignment="center")
+            row_main, row_menu = st.columns([9, 1], vertical_alignment="center")
 
             with row_main:
                 prefix = "[Pinned] " if chat.get("pinned") else ""
