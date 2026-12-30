@@ -883,7 +883,13 @@ st.markdown(
 
 # ---------- Sidebar: Chat History ----------
 with st.sidebar:
-    st.markdown("## 🗂️ Chat History")
+    st.markdown("### ✨ CA Assist")
+
+    if st.button("＋ New", use_container_width=True, key="new_chat_sidebar"):
+        create_new_chat()
+        st.rerun()
+
+    st.markdown("#### 🗂️ Chat History")
     for chat in st.session_state.chats:
         label = f"{chat['title']} ({chat['created_at'][-5:]})"
         if chat["id"] == st.session_state.active_chat_id:
@@ -891,8 +897,6 @@ with st.sidebar:
         if st.button(label, key=f"chat_{chat['id']}", use_container_width=True):
             st.session_state.active_chat_id = chat["id"]
             st.rerun()
-
-active_chat = get_active_chat()
 
 # ---------- Main Layout ----------
 left_col, right_col = st.columns([1.1, 1.6])
