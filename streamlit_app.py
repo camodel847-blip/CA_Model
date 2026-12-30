@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. BOTTOM INPUT BAR + MIC COMPONENT (v19)
+# 1. BOTTOM INPUT BAR + MIC COMPONENT (v20)
 # ==========================================================
-MIC_NAME = "mic_gemini_v19"
+MIC_NAME = "mic_gemini_v20"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -423,9 +423,9 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
 # ==========================================================
-# 2. HIDDEN AUDIO PLAYER COMPONENT (v19)
+# 2. HIDDEN AUDIO PLAYER COMPONENT (v20)
 # ==========================================================
-AUDIO_NAME = "audio_auto_v19"
+AUDIO_NAME = "audio_auto_v20"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -987,7 +987,7 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
-GREETING_VERSION = "v10_unified_pill_row"
+GREETING_VERSION = "v11_final_three_dots_pill"
 if st.session_state.get("greeting_version") != GREETING_VERSION:
     st.session_state.chats = []
     st.session_state.active_chat_id = None
@@ -1015,7 +1015,7 @@ active_chat = get_active_chat()
 today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT + UNIFIED PILL ROW CSS
+# GLOBAL LAYOUT + SIDEBAR + UNIFIED PILL CSS
 # ==========================================================
 st.markdown(
     """
@@ -1056,38 +1056,35 @@ st.markdown(
         border-color: #d1d5db !important;
     }
 
-    /* UNIFIED ROW CONTAINER (like screenshot 2) */
+    /* Unified pill row for each chat */
     [class*="st-key-chatrow_active_"] {
-        background-color: #e8f0fe !important;
-        border-radius: 10px !important;
-        padding: 2px 8px 2px 6px !important;
+        background-color: #dbeafe !important;
+        border-radius: 12px !important;
+        padding: 2px 4px 2px 8px !important;
         margin-bottom: 2px !important;
     }
     [class*="st-key-chatrow_inactive_"] {
         background-color: transparent !important;
-        border-radius: 10px !important;
-        padding: 2px 8px 2px 6px !important;
+        border-radius: 12px !important;
+        padding: 2px 4px 2px 8px !important;
         margin-bottom: 2px !important;
     }
     [class*="st-key-chatrow_inactive_"]:hover {
         background-color: #eceef2 !important;
     }
 
-    /* Remove gaps between title column and dots column */
     [class*="st-key-chatrow_"] div[data-testid="stHorizontalBlock"] {
         gap: 0px !important;
         align-items: center !important;
         flex-wrap: nowrap !important;
     }
 
-    /* Make inner title & dots buttons transparent inside the unified row */
     [class*="st-key-chatrow_"] button {
         background-color: transparent !important;
         border: none !important;
         box-shadow: none !important;
     }
 
-    /* Title button text */
     [class*="st-key-chatrow_"] button p {
         font-size: 14px !important;
         margin: 0 !important;
@@ -1095,59 +1092,67 @@ st.markdown(
     }
     [class*="st-key-chatrow_active_"] button p {
         color: #1a73e8 !important;
-        font-weight: 500 !important;
+        font-weight: 600 !important;
     }
     [class*="st-key-chatrow_inactive_"] button p {
         color: #202124 !important;
         font-weight: 400 !important;
     }
 
-    /* HIDE ONLY THE BUILT-IN POPOVER ARROW (Material icon + svg) */
+    /* HIDE ONLY THE STREAMLIT BUILT-IN POPOVER ARROW ICON */
     div[data-testid="stPopover"] button svg,
     div[data-testid="stPopover"] button [data-testid="stIconMaterial"],
-    div[data-testid="stPopover"] button span[data-testid="stIconMaterial"] {
+    div[data-testid="stPopover"] button span[data-testid="stIconMaterial"],
+    div[data-testid="stPopover"] button .material-symbols-rounded {
         display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        overflow: hidden !important;
     }
 
-    /* Popover button inside chat row: compact 3 dots, no border */
+    /* Popover trigger: enough width for all 3 dots */
     [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button {
         background-color: transparent !important;
         border: none !important;
         box-shadow: none !important;
-        padding: 4px 2px !important;
-        min-width: 28px !important;
-        width: 28px !important;
-        height: 28px !important;
+        padding: 4px 4px !important;
+        min-width: 42px !important;
+        width: 42px !important;
+        height: 30px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
+        gap: 0 !important;
         overflow: visible !important;
     }
     [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button:hover {
         background-color: rgba(0, 0, 0, 0.06) !important;
-        border-radius: 6px !important;
+        border-radius: 8px !important;
     }
     [class*="st-key-chatrow_"] div[data-testid="stPopover"] > button p {
-        font-size: 12px !important;
+        font-size: 15px !important;
         font-weight: 700 !important;
         color: #5f6368 !important;
-        letter-spacing: 0.5px !important;
+        letter-spacing: 1.5px !important;
         line-height: 1 !important;
         white-space: nowrap !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
     }
 
-    /* Popover dropdown body: compact, tight, left-aligned */
+    /* Popover dropdown box: compact, tight, left-aligned */
     div[data-baseweb="popover"] div[data-testid="stPopoverBody"],
     div[data-testid="stPopoverBody"] {
-        padding: 4px !important;
-        min-width: 110px !important;
+        padding: 5px !important;
+        min-width: 115px !important;
         border-radius: 10px !important;
         background: #ffffff !important;
     }
     div[data-baseweb="popover"] div[data-testid="stVerticalBlock"],
     div[data-testid="stPopoverBody"] div[data-testid="stVerticalBlock"] {
-        gap: 0px !important;
-        row-gap: 0px !important;
+        gap: 2px !important;
+        row-gap: 2px !important;
         padding: 0 !important;
         margin: 0 !important;
     }
@@ -1161,7 +1166,7 @@ st.markdown(
         text-align: left !important;
         font-weight: 400 !important;
         font-size: 13px !important;
-        padding: 5px 10px !important;
+        padding: 4px 10px !important;
         min-height: 28px !important;
         height: 28px !important;
         width: 100% !important;
@@ -1226,10 +1231,9 @@ with st.sidebar:
         is_active = (cid == st.session_state.active_chat_id)
         row_key = f"chatrow_active_{cid}" if is_active else f"chatrow_inactive_{cid}"
 
-        # ONE unified container for the entire row (title + 3 dots)
         row_box = st.container(key=row_key)
         with row_box:
-            row_main, row_menu = st.columns([5.3, 0.7], vertical_alignment="center")
+            row_main, row_menu = st.columns([5.0, 0.7], vertical_alignment="center")
 
             with row_main:
                 prefix = "[Pinned] " if chat.get("pinned") else ""
@@ -1239,7 +1243,6 @@ with st.sidebar:
                     st.rerun()
 
             with row_menu:
-                # Only 3 dots, arrow hidden by CSS
                 with st.popover("•••"):
                     if st.button("Rename", key=f"menu_rename_{cid}", use_container_width=True):
                         st.session_state.renaming_chat_id = cid
