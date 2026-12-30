@@ -34,9 +34,9 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 DB_PATH = "ca_model.db"
 
 # ==========================================================
-# 1. BOTTOM INPUT BAR + MIC COMPONENT (v17)
+# 1. BOTTOM INPUT BAR + MIC COMPONENT (v18)
 # ==========================================================
-MIC_NAME = "mic_gemini_v17"
+MIC_NAME = "mic_gemini_v18"
 MIC_DIR = os.path.join(tempfile.gettempdir(), MIC_NAME)
 os.makedirs(MIC_DIR, exist_ok=True)
 
@@ -423,9 +423,9 @@ with open(os.path.join(MIC_DIR, "index.html"), "w", encoding="utf-8") as f:
 mic_component = components.declare_component(MIC_NAME, path=MIC_DIR)
 
 # ==========================================================
-# 2. HIDDEN AUDIO PLAYER COMPONENT (v17)
+# 2. HIDDEN AUDIO PLAYER COMPONENT (v18)
 # ==========================================================
-AUDIO_NAME = "audio_auto_v17"
+AUDIO_NAME = "audio_auto_v18"
 AUDIO_DIR = os.path.join(tempfile.gettempdir(), AUDIO_NAME)
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
@@ -987,7 +987,7 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
-GREETING_VERSION = "v8_three_dots_fixed"
+GREETING_VERSION = "v9_three_dots_arrow_removed"
 if st.session_state.get("greeting_version") != GREETING_VERSION:
     st.session_state.chats = []
     st.session_state.active_chat_id = None
@@ -1015,7 +1015,8 @@ active_chat = get_active_chat()
 today_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
 # ==========================================================
-# GLOBAL LAYOUT + SIDEBAR + POPOVER CSS (3 DOTS VISIBLE, ARROW HIDDEN)
+# GLOBAL LAYOUT + SIDEBAR + POPOVER CSS
+# HIDE ALL ARROWS (SVG + MATERIAL ICON), SHOW ONLY 3 DOTS
 # ==========================================================
 st.markdown(
     """
@@ -1091,42 +1092,49 @@ st.markdown(
         box-shadow: none !important;
     }
 
-    /* Hide ONLY the built-in down arrow SVG on popover button */
-    div[data-testid="stPopover"] > button svg,
-    div[data-testid="stPopover"] button svg {
+    /* FORCE HIDE ALL BUILT-IN POPOVER ARROW ICONS (Material icon AND SVG) */
+    div[data-testid="stPopover"] button > *:not([data-testid="stMarkdownContainer"]),
+    div[data-testid="stPopover"] button svg,
+    div[data-testid="stPopover"] button [data-testid="stIconMaterial"],
+    div[data-testid="stPopover"] button span[translate="no"],
+    div[data-testid="stPopover"] button i {
         display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
     }
 
-    /* Three dots trigger button: wide enough so all 3 dots show */
+    /* Three dots trigger button: wide enough for all 3 dots */
     div[data-testid="stPopover"] > button {
         background-color: transparent !important;
         color: #4b5563 !important;
         border: none !important;
         border-radius: 8px !important;
-        padding: 2px 6px !important;
-        min-width: 38px !important;
-        width: 38px !important;
-        height: 30px !important;
+        padding: 4px 8px !important;
+        min-width: 42px !important;
+        width: auto !important;
+        height: 32px !important;
         box-shadow: none !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
+        gap: 0 !important;
         overflow: visible !important;
     }
     div[data-testid="stPopover"] > button:hover {
         background-color: #e5e7eb !important;
         color: #111827 !important;
     }
-    div[data-testid="stPopover"] > button p {
-        font-size: 16px !important;
+    div[data-testid="stPopover"] > button [data-testid="stMarkdownContainer"] p {
+        font-size: 20px !important;
         font-weight: 700 !important;
         line-height: 1 !important;
         margin: 0 !important;
         padding: 0 !important;
         color: #4b5563 !important;
-        letter-spacing: 0px !important;
+        letter-spacing: 1px !important;
         white-space: nowrap !important;
-        overflow: visible !important;
     }
 
     /* Popover dropdown box: compact, tight */
@@ -1228,7 +1236,7 @@ with st.sidebar:
                     st.rerun()
             return
 
-        row_main, row_menu = st.columns([5.2, 1.0])
+        row_main, row_menu = st.columns([5.0, 1.2])
 
         with row_main:
             is_active = (cid == st.session_state.active_chat_id)
@@ -1242,7 +1250,7 @@ with st.sidebar:
                     st.rerun()
 
         with row_menu:
-            # Use three bullets so all three dots clearly render
+            # Three bullets, guaranteed all 3 show and arrow hidden by CSS
             with st.popover("•••", use_container_width=True):
                 if st.button("Rename", key=f"menu_rename_{cid}", use_container_width=True):
                     st.session_state.renaming_chat_id = cid
